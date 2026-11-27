@@ -1,0 +1,1259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Materia OBD Recorder</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: workshop test sheet, clinical, direct, phone-first
+   IDEA: a garage job card / dyno printout with big hanging numerals
+   PICTURE: the live readout panel and recording strip is the picture
+   COLOUR and TYPE: white, black ink, signal red accent, one grey; Archivo wide 800 + Archivo
+   LAYOUT: strict left edge, thick top rule, steps stacked, readouts in a grid */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f1f1f1);--grey:light-dark(#686868,#a0a0a0);--line:light-dark(#dcdcdc,#2e2e2e);--soft:light-dark(#f4f4f4,#171717);--red:#e4002b;--amber:light-dark(#9a5600,#f0a43a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(22px,4vw,52px) max(5vw,16px)}
+.wrap{max-width:1100px;margin:0 auto}
+.top{border-top:10px solid var(--ink);padding-bottom:8px}
+h1{font-stretch:112%;font-weight:800;font-size:clamp(32px,6.4vw,50px);line-height:1.05;margin:0 0 10px;text-wrap:balance;letter-spacing:-.01em}
+h2{font-stretch:112%;font-weight:800;font-size:26px;line-height:1.12;margin:0 0 14px;text-wrap:balance}
+h3{font-size:17px;margin:22px 0 8px}
+p{margin:0 0 12px;max-width:68ch}
+.sub{color:var(--grey);font-size:17px}
+.pill{display:inline-flex;gap:8px;align-items:center;font-size:14px;padding:6px 12px;border:1.5px solid var(--ink);border-radius:999px;margin-top:6px}
+.pill i{width:9px;height:9px;border-radius:50%;background:var(--grey)}
+.pill.ok i{background:var(--ink)}.pill.bad{border-color:var(--red)}.pill.bad i{background:var(--red)}
+#panel{border-top:3px solid var(--ink);padding-top:18px}
+.phase{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:6px 16px;margin-bottom:10px}
+.phase b{font-stretch:112%;font-weight:800;font-size:clamp(20px,4vw,28px);line-height:1.15}
+.phase span{font-variant-numeric:tabular-nums;font-size:clamp(26px,6vw,40px);font-weight:800;font-stretch:112%}
+.bar{height:12px;background:var(--soft);border:1.5px solid var(--ink);margin-bottom:18px}
+.bar i{display:block;height:100%;width:0;background:var(--ink);transition:width .4s}
+.ro{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1.5px solid var(--ink)}
+.ro div{padding:10px 10px 12px 0;border-bottom:1px solid var(--line)}
+.ro b{display:block;font-stretch:112%;font-weight:800;font-size:clamp(30px,7.2vw,54px);line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ro small{font-size:15px;font-weight:600;color:var(--grey);margin-left:3px}
+.ro span{display:block;font-size:13px;color:var(--grey);margin-top:4px}
+.ro .warn b{color:var(--red)}
+.fig{position:relative;min-height:220px;margin:14px 0 4px}
+.fig>canvas{position:absolute;inset:0;width:100%;height:100%}
+.fig.tall{min-height:240px}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 6px}
+button,.btn{font:600 16px/1 Archivo,sans-serif;min-height:48px;padding:0 20px;border:2px solid var(--ink);background:var(--ink);color:var(--bg);border-radius:0;cursor:pointer}
+button.ghost,.btn.ghost{background:transparent;color:var(--ink)}
+button.stop{background:var(--red);border-color:var(--red);color:#fff}
+button:disabled{opacity:.35;cursor:not-allowed}
+button:focus-visible,input:focus-visible,select:focus-visible,label.chk:focus-within{outline:3px solid var(--red);outline-offset:2px}
+.btn{display:inline-flex;align-items:center}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+.log{list-style:none;margin:10px 0 0;padding:0;font-size:13px;color:var(--grey);max-height:150px;overflow:auto;border-left:3px solid var(--line);padding-left:10px}
+.log li.bad{color:var(--red)}.log li.ok{color:var(--ink)}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 22px}
+label{display:block;font-size:14px;font-weight:600}
+input[type=text],input[type=number],select,textarea{display:block;width:100%;font:16px Archivo,sans-serif;padding:10px 12px;min-height:46px;margin-top:5px;border:1.5px solid var(--ink);background:var(--bg);color:var(--ink);border-radius:0}
+textarea{min-height:70px}
+.chks{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+label.chk{display:inline-flex;align-items:center;gap:8px;font-weight:500;border:1.5px solid var(--line);padding:9px 12px;min-height:44px;cursor:pointer}
+label.chk:has(input:checked){border-color:var(--ink);background:var(--soft)}
+label.chk input{width:18px;height:18px;accent-color:var(--ink)}
+.note{border-left:4px solid var(--red);padding:10px 14px;background:var(--soft);margin:16px 0;font-size:15px}
+.note b{color:var(--red)}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0;display:grid;gap:12px}
+.steps li{counter-increment:s;position:relative;padding-left:52px;min-height:40px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:-4px;font-stretch:112%;font-weight:800;font-size:34px;line-height:1}
+#results{border-top:10px solid var(--ink)}
+.verdict h2{font-size:clamp(28px,5.6vw,44px);line-height:1.05;margin-bottom:10px}
+.kick{font-size:14px;font-weight:700;color:var(--red);margin-bottom:6px}
+.sus{border-top:1.5px solid var(--ink);padding:12px 0 8px}
+.sus-h{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.sus-h b{font-size:17px}.sus-h span{font-size:14px;color:var(--grey);white-space:nowrap}
+.meter{height:8px;background:var(--soft);margin:8px 0}
+.meter i{display:block;height:100%;background:var(--ink)}
+.sus.top .meter i{background:var(--red)}
+.sus ul{margin:6px 0 0;padding-left:18px;font-size:15px}
+.sus li.a{color:var(--grey)}
+.sus p{font-size:15px;margin:6px 0 0}
+table{width:100%;border-collapse:collapse;font-size:15px;margin:6px 0 10px}
+th{text-align:left;font-size:13px;color:var(--grey);font-weight:600;border-bottom:1.5px solid var(--ink);padding:6px 8px 6px 0}
+td{border-bottom:1px solid var(--line);padding:8px 8px 8px 0;vertical-align:top}
+td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.st{font-size:12px;font-weight:700;padding:3px 7px;white-space:nowrap;border:1.5px solid currentColor;display:inline-block}
+.st.ok{color:var(--ink)}.st.warn{color:var(--amber)}.st.bad{color:#fff;background:var(--red);border-color:var(--red)}.st.info,.st.na{color:var(--grey)}
+.charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 24px}
+.cnote{font-size:13px;color:var(--grey);margin:0 0 14px}
+.scroll{overflow-x:auto}
+footer{font-size:13px;color:var(--grey)}
+@media(max-width:700px){.charts{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.ro{grid-template-columns:repeat(2,minmax(0,1fr))}.grid2{grid-template-columns:minmax(0,1fr)}
+ table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;color:var(--grey);font-size:13px}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+  <h1>Engine diagnostic recorder</h1>
+  <p class="sub">Connects Chrome on your Android phone to the Vgate iCar Pro BLE adapter, reads the fault codes, records the engine for five minutes, then explains the results and writes a PDF report.</p>
+  <div class="pill" id="btPill"><i></i><span id="btText">Checking Bluetooth…</span></div>
+</div></header>
+
+<main>
+<section class="band" id="panelBand"><div class="wrap" id="panel">
+  <div class="phase"><b id="phase">Ready. Plug in the adapter and switch the ignition on.</b><span id="clock">5:00</span></div>
+  <div class="bar"><i id="barFill"></i></div>
+  <div class="ro" id="ro">
+    <div><b id="v-rpm">–</b><span>Engine RPM</span></div>
+    <div><b id="v-ect">–</b><span>Coolant °C</span></div>
+    <div><b id="v-stft">–</b><span>Short-term trim %</span></div>
+    <div><b id="v-ltft">–</b><span>Long-term trim %</span></div>
+    <div><b id="v-o2">–</b><span id="l-o2">Upstream O2 V</span></div>
+    <div><b id="v-map">–</b><span>Manifold kPa</span></div>
+    <div><b id="v-loop">–</b><span>Fuel control</span></div>
+    <div><b id="v-volt">–</b><span>Battery V</span></div>
+  </div>
+  <div class="fig"><canvas id="liveCv" aria-label="Live chart of RPM and O2 sensor for the last 60 seconds"></canvas></div>
+  <div class="actions">
+    <button id="bConnect">Connect adapter &amp; start</button>
+    <button id="bStop" class="stop" hidden>Stop &amp; analyse now</button>
+    <button id="bDemo" class="ghost">Try demo (no car)</button>
+    <label class="btn ghost" id="lImport">Import Car Scanner CSV<input type="file" id="fImport" accept=".csv,.txt,text/csv"></label>
+  </div>
+  <ul class="log" id="log" aria-live="polite"></ul>
+</div></section>
+
+<section class="band" style="padding-top:8px"><div class="wrap">
+  <h2>Before you start</h2>
+  <div class="grid2">
+    <label>Vehicle<input type="text" id="iCar" value="2009 Daihatsu Materia 1.3L (K3-VE)"></label>
+    <label>Recording length<select id="iDur">
+      <option value="0">Key-on check only (engine off)</option>
+      <option value="120">2 minutes</option>
+      <option value="300" selected>5 minutes (recommended)</option>
+      <option value="600">10 minutes</option></select></label>
+    <label>Engine before the test<select id="iState">
+      <option value="cold" selected>Cold: parked 6+ hours</option>
+      <option value="warm">Warm: driven in the last hour</option>
+      <option value="unknown">Not sure</option></select></label>
+    <label>Outside temperature now, °C (optional)<input type="number" id="iAmb" inputmode="decimal" placeholder="e.g. 27"></label>
+  </div>
+  <label style="margin-top:16px">What the car is doing</label>
+  <div class="chks" id="symp">
+    <label class="chk"><input type="checkbox" value="Black or dark grey exhaust smoke" checked>Black smoke</label>
+    <label class="chk"><input type="checkbox" value="Very high petrol consumption" checked>High fuel use</label>
+    <label class="chk"><input type="checkbox" value="Idle RPM going up and down" checked>RPM hunting at idle</label>
+    <label class="chk"><input type="checkbox" value="Check engine light on">Check engine light</label>
+    <label class="chk"><input type="checkbox" value="Strong petrol smell from exhaust">Petrol smell</label>
+    <label class="chk"><input type="checkbox" value="Engine oil smells of petrol or level has risen" id="cOil">Oil smells of petrol</label>
+  </div>
+  <div class="grid2" style="margin-top:14px">
+    <label>Codes already seen in Car Scanner (optional)<input type="text" id="iCodes" placeholder="e.g. P0135"></label>
+    <label>Notes for the report (optional)<input type="text" id="iNotes" placeholder="e.g. smoke worse when cold"></label>
+  </div>
+  <div class="note" id="oilWarn" hidden><b>Don't run the engine.</b> Petrol in the oil thins it and can wreck the bearings. Use “Key-on check only” to read codes and sensors with the engine off, and get the leak fixed first.</div>
+  <h3>How to run the test</h3>
+  <ol class="steps">
+    <li><b>Close Car Scanner completely</b> (swipe it away). The adapter can only talk to one app at a time.</li>
+    <li>Park outside, handbrake on, AC and lights off. Plug in the Vgate and switch the ignition <b>ON without starting</b>.</li>
+    <li>Tap <b>Connect adapter</b>. Chrome shows a list; pick the adapter (often shown as <i>IOS-Vlink</i>, <i>V-LINK</i> or <i>Vgate</i>). Allow “Nearby devices” or Location if Android asks.</li>
+    <li>The page reads codes and does a key-on check. When it says <b>Start the engine now</b>, start it and let it idle. Don't rev it if it smokes heavily.</li>
+    <li>Keep this screen open for the whole recording. When it finishes, download the PDF and the data file.</li>
+  </ol>
+</div></section>
+
+<section class="band" id="results" hidden><div class="wrap">
+  <div class="verdict" id="verdict"></div>
+  <div class="actions">
+    <button id="bPdf">Download PDF report</button>
+    <button id="bCsv" class="ghost">Download data (CSV)</button>
+    <button id="bCopy" class="ghost">Copy summary</button>
+  </div>
+  <p class="cnote" id="dlMsg"></p>
+  <h3>Most likely causes, ranked by the evidence</h3>
+  <div id="suspects"></div>
+  <h3>Fault codes</h3>
+  <div id="codes"></div>
+  <h3>Every check</h3>
+  <table class="stack" id="findings"><thead><tr><th>Status</th><th>Check</th><th>Result</th><th>What it means</th></tr></thead><tbody></tbody></table>
+  <h3>Graphs</h3>
+  <p class="cnote">Grey band: normal range. Pink shading: open loop, when the ECU ignores the O2 sensor and runs on its built-in fuel map. Dashed line: engine start.</p>
+  <div class="charts" id="charts"></div>
+  <h3>What to check next</h3>
+  <ol id="next"></ol>
+</div></section>
+</main>
+
+<footer class="band"><div class="wrap">
+  <p>OBD data narrows down a fault; it can't prove a part is broken, and it can't see fuel pressure, spark-plug condition or a blocked air filter. Reference ranges are typical values for a small petrol engine, not factory specifications for your car. Do the tests parked, outdoors, with the handbrake on.</p>
+</div></footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const h2x = n => Math.max(0, Math.min(255, Math.round(n))).toString(16).toUpperCase().padStart(2, '0');
+const fmt = (v, d = 1) => v == null || !isFinite(v) ? '–' : Number(v).toFixed(d);
+const mmss = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+
+/* ---------- PIDs and value definitions ---------- */
+const PIDS = {
+  '03': {k: 'fuelsys', l: 1, f: b => b[0]},
+  '04': {k: 'load', l: 1, f: b => b[0] * 100 / 255},
+  '05': {k: 'ect', l: 1, f: b => b[0] - 40},
+  '06': {k: 'stft', l: 1, f: b => (b[0] - 128) * 100 / 128},
+  '07': {k: 'ltft', l: 1, f: b => (b[0] - 128) * 100 / 128},
+  '0B': {k: 'map', l: 1, f: b => b[0]},
+  '0C': {k: 'rpm', l: 2, f: b => (b[0] * 256 + b[1]) / 4},
+  '0D': {k: 'speed', l: 1, f: b => b[0]},
+  '0E': {k: 'timing', l: 1, f: b => b[0] / 2 - 64},
+  '0F': {k: 'iat', l: 1, f: b => b[0] - 40},
+  '10': {k: 'maf', l: 2, f: b => (b[0] * 256 + b[1]) / 100},
+  '11': {k: 'tps', l: 1, f: b => b[0] * 100 / 255},
+  '14': {k: 'o2', l: 1, f: b => b[0] / 200},
+  '15': {k: 'o2s2', l: 1, f: b => b[0] / 200},
+  '24': {k: 'lambda', l: 2, f: b => (b[0] * 256 + b[1]) * 2 / 65536},
+  '34': {k: 'lambda', l: 2, f: b => (b[0] * 256 + b[1]) * 2 / 65536},
+  '33': {k: 'baro', l: 1, f: b => b[0]},
+  '44': {k: 'cmdlambda', l: 2, f: b => (b[0] * 256 + b[1]) * 2 / 65536},
+  '46': {k: 'amb', l: 1, f: b => b[0] - 40},
+};
+const KEYDEF = {
+  rpm: {n: 'Engine RPM', u: 'rpm', d: 0}, ect: {n: 'Coolant temperature', u: '°C', d: 0}, iat: {n: 'Intake air temperature', u: '°C', d: 0},
+  stft: {n: 'Short-term fuel trim B1', u: '%', d: 1}, ltft: {n: 'Long-term fuel trim B1', u: '%', d: 1}, map: {n: 'Intake manifold pressure', u: 'kPa', d: 0},
+  o2: {n: 'O2 sensor B1S1 voltage', u: 'V', d: 2}, o2s2: {n: 'O2 sensor B1S2 voltage', u: 'V', d: 2}, lambda: {n: 'O2 B1S1 lambda (wideband)', u: '', d: 3},
+  cmdlambda: {n: 'Commanded equivalence ratio', u: '', d: 3}, tps: {n: 'Throttle position', u: '%', d: 1}, speed: {n: 'Vehicle speed', u: 'km/h', d: 0},
+  load: {n: 'Calculated engine load', u: '%', d: 0}, timing: {n: 'Timing advance', u: '°', d: 1}, fuelsys: {n: 'Fuel system status', u: '', d: 0},
+  volt: {n: 'Battery voltage (adapter)', u: 'V', d: 1}, maf: {n: 'Mass air flow', u: 'g/s', d: 2}, baro: {n: 'Barometric pressure', u: 'kPa', d: 0}, amb: {n: 'Ambient air temperature', u: '°C', d: 0},
+};
+const FUELSYS = {0: 'Engine off', 1: 'Open loop: engine cold', 2: 'Closed loop', 4: 'Open loop: load/decel', 8: 'Open loop: system fault', 16: 'Closed loop: O2 fault'};
+const isClosed = v => v === 2 || v === 16;
+
+const DTC = {
+  P0010:'Camshaft timing actuator circuit (bank 1)',P0011:'Camshaft timing over-advanced (bank 1)',P0012:'Camshaft timing over-retarded (bank 1)',P0016:'Crankshaft/camshaft position correlation',
+  P0030:'O2 sensor heater control circuit (B1S1)',P0031:'O2 sensor heater circuit low (B1S1)',P0032:'O2 sensor heater circuit high (B1S1)',P0036:'O2 sensor heater control circuit (B1S2)',P0037:'O2 sensor heater circuit low (B1S2)',P0038:'O2 sensor heater circuit high (B1S2)',
+  P0100:'Mass air flow circuit',P0101:'Mass air flow range/performance',P0102:'Mass air flow circuit low',P0103:'Mass air flow circuit high',
+  P0105:'MAP/barometric pressure circuit',P0106:'MAP sensor range/performance',P0107:'MAP sensor circuit low input',P0108:'MAP sensor circuit high input',P0109:'MAP sensor circuit intermittent',
+  P0110:'Intake air temperature circuit',P0111:'Intake air temperature range/performance',P0112:'Intake air temperature circuit low',P0113:'Intake air temperature circuit high',
+  P0115:'Engine coolant temperature circuit',P0116:'Coolant temperature range/performance',P0117:'Coolant temperature circuit low (reads hot)',P0118:'Coolant temperature circuit high (reads cold: causes over-fuelling)',
+  P0120:'Throttle position sensor circuit',P0121:'Throttle position range/performance',P0122:'Throttle position circuit low',P0123:'Throttle position circuit high',
+  P0125:'Coolant too cold for closed-loop fuel control',P0128:'Coolant below thermostat temperature (thermostat stuck open?)',
+  P0130:'O2 sensor circuit (B1S1)',P0131:'O2 sensor low voltage (B1S1)',P0132:'O2 sensor high voltage (B1S1)',P0133:'O2 sensor slow response (B1S1)',P0134:'O2 sensor no activity (B1S1)',P0135:'O2 sensor heater circuit (B1S1, upstream)',
+  P0136:'O2 sensor circuit (B1S2)',P0137:'O2 sensor low voltage (B1S2)',P0138:'O2 sensor high voltage (B1S2)',P0139:'O2 sensor slow response (B1S2)',P0140:'O2 sensor no activity (B1S2)',P0141:'O2 sensor heater circuit (B1S2, downstream)',
+  P0171:'System too lean (bank 1)',P0172:'System too rich (bank 1)',
+  P0201:'Injector circuit, cylinder 1',P0202:'Injector circuit, cylinder 2',P0203:'Injector circuit, cylinder 3',P0204:'Injector circuit, cylinder 4',
+  P0300:'Random/multiple cylinder misfire',P0301:'Misfire, cylinder 1',P0302:'Misfire, cylinder 2',P0303:'Misfire, cylinder 3',P0304:'Misfire, cylinder 4',
+  P0325:'Knock sensor circuit',P0327:'Knock sensor circuit low',P0328:'Knock sensor circuit high',P0335:'Crankshaft position sensor circuit',P0340:'Camshaft position sensor circuit',
+  P0351:'Ignition coil A circuit',P0352:'Ignition coil B circuit',P0353:'Ignition coil C circuit',P0354:'Ignition coil D circuit',
+  P0400:'EGR flow',P0420:'Catalyst efficiency below threshold (bank 1)',P0440:'EVAP system',P0441:'EVAP incorrect purge flow',P0442:'EVAP small leak',P0443:'EVAP purge valve circuit',P0446:'EVAP vent control',P0455:'EVAP large leak',P0456:'EVAP very small leak',
+  P0500:'Vehicle speed sensor',P0505:'Idle air control system',P0506:'Idle RPM lower than expected',P0507:'Idle RPM higher than expected',
+  P0560:'System voltage',P0562:'System voltage low',P0563:'System voltage high',P0600:'Serial communication link',P0601:'ECU memory checksum',P0606:'ECU processor',
+  P0700:'Transmission control system (see transmission codes)',P0705:'Transmission range sensor',P0710:'Transmission fluid temperature sensor',P0715:'Transmission input speed sensor',P0720:'Transmission output speed sensor',P0740:'Torque converter clutch circuit',P0750:'Shift solenoid A',P0755:'Shift solenoid B',
+  P2195:'O2 sensor signal stuck lean (B1S1)',P2196:'O2 sensor signal stuck rich (B1S1)',P2237:'O2 sensor pumping current circuit (B1S1)',P2238:'O2 sensor pumping current low (B1S1)',P2239:'O2 sensor pumping current high (B1S1)',
+  U0100:'Lost communication with engine ECU'
+};
+const dtcText = c => DTC[c] || (/^P1|^P3|^[BCU]1/.test(c) ? 'Manufacturer-specific code: look up for Daihatsu' : 'Generic code: look up the full description');
+
+/* ---------- Bluetooth transport ---------- */
+const BLE_PROFILES = [
+  {svc: 0x18f0, rx: 0x2af0, tx: 0x2af1, name: '18F0 (Vgate / Vlink)'},
+  {svc: 0xfff0, rx: 0xfff1, tx: 0xfff2, name: 'FFF0'},
+  {svc: 0xffe0, rx: 0xffe1, tx: 0xffe1, name: 'FFE0'},
+  {svc: 'e7810a71-73ae-499d-8c15-faa9aef0c3f2', rx: 'bef8d6c9-9c21-4c9e-b632-bd58c1009f9f', tx: 'bef8d6c9-9c21-4c9e-b632-bd58c1009f9f', name: 'E781'},
+];
+class BleTransport {
+  async connect(log) {
+    const dev = await navigator.bluetooth.requestDevice({acceptAllDevices: true, optionalServices: BLE_PROFILES.map(p => p.svc)});
+    this.dev = dev; this.name = dev.name || 'BLE adapter';
+    dev.addEventListener('gattserverdisconnected', () => this.onDisconnect && this.onDisconnect());
+    log('Connecting to ' + this.name + '…');
+    const server = await dev.gatt.connect();
+    let rx = null, tx = null;
+    for (const p of BLE_PROFILES) {
+      try { const s = await server.getPrimaryService(p.svc); rx = await s.getCharacteristic(p.rx); tx = await s.getCharacteristic(p.tx); log('Using BLE service ' + p.name); break; }
+      catch (e) { rx = tx = null; }
+    }
+    if (!rx) {
+      try {
+        for (const s of await server.getPrimaryServices()) {
+          for (const c of await s.getCharacteristics()) {
+            if (!rx && (c.properties.notify || c.properties.indicate)) rx = c;
+            if (!tx && (c.properties.write || c.properties.writeWithoutResponse)) tx = c;
+          }
+          if (rx && tx) break;
+        }
+      } catch (e) {}
+    }
+    if (!rx || !tx) throw new Error('This adapter does not offer a serial service the page recognises.');
+    this.rx = rx; this.tx = tx;
+    rx.addEventListener('characteristicvaluechanged', e => {
+      const v = e.target.value; let s = '';
+      for (let i = 0; i < v.byteLength; i++) s += String.fromCharCode(v.getUint8(i));
+      this.onData && this.onData(s);
+    });
+    await rx.startNotifications();
+  }
+  async write(str) {
+    const data = new TextEncoder().encode(str), p = this.tx.properties;
+    for (let i = 0; i < data.length; i += 20) {
+      const chunk = data.slice(i, i + 20);
+      if (p.write && this.tx.writeValueWithResponse) await this.tx.writeValueWithResponse(chunk);
+      else if (p.writeWithoutResponse && this.tx.writeValueWithoutResponse) await this.tx.writeValueWithoutResponse(chunk);
+      else await this.tx.writeValue(chunk);
+    }
+  }
+  disconnect() { try { if (this.dev && this.dev.gatt.connected) this.dev.gatt.disconnect(); } catch (e) {} }
+}
+
+/* ---------- Simulated adapter for the demo ---------- */
+class SimTransport {
+  constructor(clock) {
+    this.clock = clock; this.name = 'Demo adapter (simulated car)'; this.engineAt = null;
+    this.sup = new Set(['01','03','04','05','06','07','0B','0C','0D','0E','0F','11','13','14','15','1C','1F','20','21','30','31','33','44']);
+  }
+  async connect() {}
+  startEngineSoon() { this.engineAt = this.clock() + 12; }
+  disconnect() {}
+  write(str) { const c = str.trim().toUpperCase().replace(/\s/g, ''); setTimeout(() => this.onData && this.onData(this.reply(c) + '\r\r>'), 3); return Promise.resolve(); }
+  bitmap(base) {
+    const b = parseInt(base, 16), out = [0, 0, 0, 0];
+    for (let i = 1; i <= 32; i++) {
+      let on = this.sup.has(h2x(b + i));
+      if (i === 32) on = [...this.sup].some(x => parseInt(x, 16) > b + 32);
+      if (on) out[(i - 1) >> 3] |= 0x80 >> ((i - 1) & 7);
+    }
+    return out.map(h2x).join('');
+  }
+  val(p, t, on) {
+    const n = a => (Math.random() * 2 - 1) * a, h4 = v => { v = Math.max(0, Math.min(65535, Math.round(v))); return h2x(v >> 8) + h2x(v & 255); };
+    const ph = 2 * Math.PI * t / 3.7, closed = on && t > 210;
+    const rpm = on ? 720 + 380 * Math.exp(-t / 90) + (t > 40 ? 115 : 35) * Math.sin(ph) + n(18) : 0;
+    switch (p) {
+      case '01': return '81076541';
+      case '03': return h2x(on ? (closed ? 2 : 1) : 0) + '00';
+      case '04': return h2x((on ? 27 + n(2) : 0) * 2.55);
+      case '05': return h2x(33 + (on ? 55 * (1 - Math.exp(-t / 150)) : 0) + 40);
+      case '06': return h2x((closed ? -13 + 6 * Math.sin(2 * Math.PI * t / 12 + Math.PI) + n(2) : n(0.6)) * 1.28 + 128);
+      case '07': return h2x((-11 + n(0.3)) * 1.28 + 128);
+      case '0B': return h2x(on ? 36 - 4 * Math.sin(ph) + n(1) : 101);
+      case '0C': return h4(rpm * 4);
+      case '0D': return '00';
+      case '0E': return h2x(((on ? 9 + 4 * Math.sin(ph + 2) + n(1) : 0) + 64) * 2);
+      case '0F': return h2x(35 + (on ? 4 * (1 - Math.exp(-t / 200)) : 0) + n(0.5) + 40);
+      case '11': return h2x((13.7 + n(0.2)) * 2.55);
+      case '13': return '03';
+      case '14': return h2x((on ? (t < 150 ? 0.44 + n(0.01) : Math.min(0.95, 0.68 + 0.24 * Math.sin(2 * Math.PI * t / 12) + n(0.05))) : 0.45) * 200) + 'FF';
+      case '15': return h2x((on && t > 120 ? 0.74 + n(0.03) : 0.1) * 200) + 'FF';
+      case '1C': return '06';
+      case '1F': return h4(on ? t : 0);
+      case '21': return h4(46);
+      case '30': return '12';
+      case '31': return h4(312);
+      case '33': return h2x(101);
+      case '44': return h4((on && !closed ? 0.92 : 1 + n(0.005)) * 32768);
+    }
+    return null;
+  }
+  reply(c) {
+    const T = this.clock(), on = this.engineAt != null && T >= this.engineAt, t = on ? T - this.engineAt : 0;
+    if (c === 'ATZ' || c === 'ATI') return 'ELM327 v1.5';
+    if (c === 'ATDPN') return 'A6';
+    if (c === 'ATDP') return 'AUTO, ISO 15765-4 (CAN 11/500)';
+    if (c === 'ATRV') return (on ? 14.1 + (Math.random() - .5) * .2 : 12.45).toFixed(1) + 'V';
+    if (c.startsWith('AT')) return 'OK';
+    if (c === '03') return '43010135';
+    if (c === '07') return '4300';
+    if (c === '0A') return '4A010135';
+    if (c === '020200') return '4202000135';
+    if (/^02[0-9A-F]{2}00$/.test(c)) { const p = c.slice(2, 4), v = this.val(p, 420, true); return v ? '42' + p + '00' + v : 'NO DATA'; }
+    if (c === '06A0') return '46A078000000';
+    if (/^06A[2-5]$/.test(c)) {
+      const mid = c.slice(2), cyl = parseInt(c[3], 16) - 1, cnt = cyl === 3 ? 9 : 0, h4 = v => h2x(v >> 8) + h2x(v & 255);
+      return '46' + mid + '0B24' + h4(cnt) + '0000FFFF' + mid + '0C24' + h4(cnt + 1) + '0000FFFF';
+    }
+    if (c.startsWith('01')) {
+      const p = c.slice(2, 4);
+      if (['00', '20', '40', '60'].includes(p)) return this.sup.has(p) || p === '00' ? '41' + p + this.bitmap(p) : 'NO DATA';
+      if (!this.sup.has(p)) return 'NO DATA';
+      const v = this.val(p, t, on); return v ? '41' + p + v : 'NO DATA';
+    }
+    return '?';
+  }
+}
+
+/* ---------- ELM327 protocol ---------- */
+const hexLines = lines => lines.map(l => l.toUpperCase().replace(/\s/g, '')).filter(l => /^[0-9A-F:]+$/.test(l));
+const hexBytes = s => (s.match(/[0-9A-F]{2}/g) || []).map(h => parseInt(h, 16));
+function joinFrames(hl) {
+  if (!hl.some(l => /^[0-9A-F]:/.test(l))) return hl;
+  let len = null, data = '';
+  for (const l of hl) {
+    if (/^[0-9A-F]{3}$/.test(l)) len = parseInt(l, 16);
+    else if (/^[0-9A-F]:/.test(l)) data += l.slice(2);
+  }
+  return [len ? data.slice(0, len * 2) : data];
+}
+const decodeDTC = w => { const n = parseInt(w[0], 16); return 'PCBU'[n >> 2] + (n & 3) + w.slice(1); };
+
+class ELM {
+  constructor(t) {
+    this.t = t; this.buf = ''; this.pend = null; this.chain = Promise.resolve(); this.isCAN = false; this.useOne = false; this.sup = new Set();
+    t.onData = s => {
+      this.buf += s;
+      if (this.pend && this.buf.indexOf('>') >= 0) { const p = this.pend; this.pend = null; clearTimeout(p.tm); const out = this.buf; this.buf = ''; p.res({text: out, timeout: false}); }
+    };
+  }
+  cmd(c, ms = 2500) {
+    const job = () => new Promise((res, rej) => {
+      this.buf = '';
+      const p = {res};
+      p.tm = setTimeout(() => { if (this.pend === p) { this.pend = null; const out = this.buf; this.buf = ''; res({text: out, timeout: true}); } }, ms);
+      this.pend = p;
+      Promise.resolve(this.t.write(c + '\r')).catch(e => { if (this.pend === p) { this.pend = null; clearTimeout(p.tm); rej(e); } });
+    }).then(async r => {
+      if (r.timeout) { await sleep(250); this.buf = ''; }
+      const cu = c.toUpperCase().replace(/\s/g, '');
+      const lines = r.text.replace(/\0/g, '').replace(/>/g, '').split(/[\r\n]+/).map(s => s.trim()).filter(s => s && s.toUpperCase().replace(/\s/g, '') !== cu);
+      return {lines, timeout: r.timeout};
+    });
+    const p = this.chain.then(job, job);
+    this.chain = p.then(() => {}, () => {});
+    return p;
+  }
+  async pid01(pid) {
+    const r = await this.cmd('01' + pid + (this.useOne ? '1' : ''), this.slow ? 4000 : 2000);
+    for (const f of joinFrames(hexLines(r.lines))) if (f.startsWith('41' + pid)) return hexBytes(f.slice(4));
+    return null;
+  }
+  async supported() {
+    const set = new Set();
+    for (const base of ['00', '20', '40', '60']) {
+      const b = await this.pid01(base);
+      if (!b || b.length < 4) break;
+      const bn = parseInt(base, 16);
+      for (let i = 0; i < 32; i++) if (b[i >> 3] & (0x80 >> (i & 7))) set.add(h2x(bn + i + 1));
+      if (!set.has(h2x(bn + 32))) break;
+    }
+    this.sup = set; return set;
+  }
+  async dtcs(mode) {
+    const resp = h2x(parseInt(mode, 16) + 0x40), r = await this.cmd(mode, 6000), codes = [];
+    for (let f of joinFrames(hexLines(r.lines))) {
+      if (!f.startsWith(resp)) continue;
+      f = f.slice(2);
+      if (f.length % 4 === 2) f = f.slice(2); /* CAN replies carry a count byte */
+      for (let i = 0; i + 4 <= f.length; i += 4) { const w = f.substr(i, 4); if (w !== '0000') codes.push(decodeDTC(w)); }
+    }
+    const txt = r.lines.join(' ');
+    return {codes: [...new Set(codes)], ok: !r.timeout && !/\?/.test(txt)};
+  }
+  async freeze() {
+    const r = await this.cmd('020200', 3000);
+    const f = joinFrames(hexLines(r.lines)).find(l => l.startsWith('4202'));
+    if (!f || f.length < 10) return null;
+    const w = f.slice(6, 10); if (w === '0000') return null;
+    const out = {dtc: decodeDTC(w), vals: {}};
+    for (const pid of ['03', '04', '05', '06', '07', '0B', '0C', '0D', '0E', '0F', '11']) {
+      if (!this.sup.has(pid)) continue;
+      const rr = await this.cmd('02' + pid + '00', 2500);
+      const ff = joinFrames(hexLines(rr.lines)).find(l => l.startsWith('42' + pid));
+      if (ff) { const b = hexBytes(ff.slice(6)); if (b.length >= PIDS[pid].l) out.vals[PIDS[pid].k] = PIDS[pid].f(b); }
+    }
+    return out;
+  }
+  async misfire() {
+    if (!this.isCAN) return null;
+    const r = await this.cmd('06A0', 3000);
+    const f = joinFrames(hexLines(r.lines)).find(l => l.startsWith('46A0'));
+    if (!f || f.length < 12) return null;
+    const bm = hexBytes(f.slice(4, 12)), has = i => bm[(i - 1) >> 3] & (0x80 >> ((i - 1) & 7)), out = {};
+    for (let c = 1; c <= 4; c++) {
+      if (!has(c + 1)) continue;
+      const mid = h2x(0xA1 + c), rr = await this.cmd('06' + mid, 3000);
+      const d = joinFrames(hexLines(rr.lines)).find(l => l.startsWith('46' + mid));
+      if (!d) continue;
+      const b = hexBytes(d.slice(2));
+      for (let i = 0; i + 9 <= b.length; i += 9) {
+        const v = b[i + 3] * 256 + b[i + 4];
+        if (b[i + 1] === 0x0B) (out[c] = out[c] || {}).avg = v;
+        if (b[i + 1] === 0x0C) (out[c] = out[c] || {}).last = v;
+      }
+    }
+    return Object.keys(out).length ? out : null;
+  }
+}
+function parseMonitors(b) {
+  const [A, B, C, D] = b, list = [];
+  [['Misfire', 0], ['Fuel system', 1], ['Components', 2]].forEach(([n, i]) => { if (B & (1 << i)) list.push({n, done: !(B & (1 << (i + 4)))}); });
+  const spark = !(B & 0x08);
+  const names = spark ? ['Catalyst', 'Heated catalyst', 'EVAP system', 'Secondary air', 'A/C refrigerant', 'O2 sensor', 'O2 sensor heater', 'EGR / VVT']
+                      : ['NMHC catalyst', 'NOx/SCR', 'Reserved', 'Boost pressure', 'Reserved', 'Exhaust gas sensor', 'PM filter', 'EGR / VVT'];
+  names.forEach((n, i) => { if (C & (1 << i)) list.push({n, done: !(D & (1 << i))}); });
+  return {mil: !!(A & 0x80), count: A & 0x7f, list};
+}
+
+/* ---------- Session state ---------- */
+let S = null, elm = null, transport = null, stopFlag = false, running = false, wake = null;
+let clock = () => performance.now() / 1000;
+const SIM_SPEED = 20;
+function readForm() {
+  return {
+    vehicle: $('#iCar').value.trim() || 'Vehicle', durationS: +$('#iDur').value, engineState: $('#iState').value,
+    ambient: $('#iAmb').value === '' ? null : +$('#iAmb').value, notes: $('#iNotes').value.trim(),
+    symptoms: [...document.querySelectorAll('#symp input:checked')].map(i => i.value), oilFuel: $('#cOil').checked,
+    manualCodes: [...new Set(($('#iCodes').value.toUpperCase().match(/[PCBU][0-9A-F]{4}/g) || []))],
+  };
+}
+function newSession(kind) {
+  const m = readForm();
+  return {kind, meta: Object.assign(m, {date: new Date(), demo: kind === 'demo', adapter: '', elm: '', protocol: ''}), sup: [], dtc: null, monitors: null, info: {}, freeze: null, misfire: null, koeo: null, series: {}, engineStart: null, tEnd: 0};
+}
+const addSample = (k, t, v) => { if (v == null || !isFinite(v)) return; (S.series[k] = S.series[k] || []).push([t, v]); };
+
+/* ---------- UI helpers ---------- */
+const ui = {
+  log(msg, cls) { const li = document.createElement('li'); li.textContent = msg; if (cls) li.className = cls; $('#log').prepend(li); while ($('#log').children.length > 60) $('#log').lastChild.remove(); },
+  phase(t) { $('#phase').textContent = t; },
+};
+function setBusy(b) {
+  $('#bConnect').disabled = b || !btOK; $('#bDemo').disabled = b; $('#fImport').disabled = b;
+  $('#bStop').hidden = !b;
+}
+const last = k => { const d = S && S.series[k]; return d && d.length ? d[d.length - 1][1] : null; };
+function updateLive() {
+  if (!S) return;
+  const set = (id, v, d) => { $(id).textContent = fmt(v, d).replace(/^-/, '\u2212'); };
+  set('#v-rpm', last('rpm'), 0); set('#v-ect', last('ect'), 0); set('#v-stft', last('stft'), 1); set('#v-ltft', last('ltft'), 1);
+  set('#v-map', last('map'), 0); set('#v-volt', last('volt'), 1);
+  if (S.series.lambda && !S.series.o2) { $('#l-o2').textContent = 'Lambda (wideband)'; set('#v-o2', last('lambda'), 3); } else set('#v-o2', last('o2'), 2);
+  const fs = last('fuelsys'); $('#v-loop').textContent = fs == null ? '–' : isClosed(fs) ? 'Closed' : fs === 0 ? 'Off' : 'Open';
+  const dur = S.meta.durationS, now = clock() - (S.t0 || clock());
+  if (S.engineStart != null && dur > 0) {
+    const el = now - S.engineStart; $('#clock').textContent = mmss(dur - el); $('#barFill').style.width = Math.min(100, el / dur * 100) + '%';
+  } else $('#clock').textContent = mmss(dur);
+  const cv = $('#liveCv'), t1 = Math.max(now, 60);
+  drawChart(cv, {keys: ['rpm', 'o2'], title: 'Last 60 s: RPM (left scale) and O2 sensor (red, right scale)', dual: true}, S, {t0: t1 - 60, t1});
+}
+function errText(e) {
+  const m = (e && e.message) || String(e);
+  if (e && e.name === 'NotFoundError') return /cancel/i.test(m) ? 'No adapter chosen.' : 'No adapter found. Is Bluetooth on, the adapter plugged in, and Car Scanner closed?';
+  if (e && e.name === 'SecurityError') return 'Bluetooth is blocked on this page. Open it in its own Chrome tab.';
+  if (e && e.name === 'NetworkError') return 'Could not connect. Close Car Scanner (the adapter talks to one app at a time), unplug and replug the adapter, then retry.';
+  return m;
+}
+
+/* ---------- Bluetooth availability ---------- */
+let btOK = false;
+function checkBt() {
+  const pill = $('#btPill'), txt = $('#btText');
+  let why = '';
+  if (!('bluetooth' in navigator)) why = /iPhone|iPad/.test(navigator.userAgent) ? 'iPhone browsers have no Web Bluetooth. Use Chrome on Android.' : 'This browser has no Web Bluetooth. Open the page in Chrome on Android.';
+  else if (!window.isSecureContext) why = 'Bluetooth needs the page to be opened over https.';
+  else {
+    const fp = document.permissionsPolicy || document.featurePolicy;
+    try { if (fp && fp.allowsFeature && !fp.allowsFeature('bluetooth')) why = 'Bluetooth is blocked inside this preview window. Open the page in its own Chrome tab to connect. Demo and CSV import work here.'; } catch (e) {}
+  }
+  btOK = !why;
+  pill.className = 'pill ' + (btOK ? 'ok' : 'bad');
+  txt.textContent = btOK ? 'Bluetooth available in this browser' : why;
+  $('#bConnect').disabled = !btOK;
+}
+
+/* ---------- Main flow ---------- */
+async function requestWake() { try { if ('wakeLock' in navigator) wake = await navigator.wakeLock.request('screen'); } catch (e) {} }
+document.addEventListener('visibilitychange', () => { if (running && document.visibilityState === 'visible') requestWake(); });
+
+async function runSession(kind) {
+  if (running) return;
+  running = true; stopFlag = false; setBusy(true);
+  S = newSession(kind); $('#results').hidden = true; $('#barFill').style.width = '0%';
+  try {
+    if (kind === 'ble') { clock = () => performance.now() / 1000; transport = new BleTransport(); ui.phase('Choose the adapter in the Bluetooth list…'); await transport.connect(m => ui.log(m)); }
+    else { clock = () => performance.now() / 1000 * SIM_SPEED; transport = new SimTransport(() => clock()); ui.log('Demo: simulated car, time runs 20× faster', 'ok'); }
+    transport.onDisconnect = () => { if (running) { S.disconnected = true; stopFlag = true; ui.log('Adapter disconnected', 'bad'); } };
+    elm = new ELM(transport); S.meta.adapter = transport.name;
+    await initElm();
+    await readDiagnostics();
+    if (S.meta.durationS > 0 && !stopFlag) await recordLoop();
+    S.tEnd = clock() - (S.t0 || clock());
+    finish();
+  } catch (e) {
+    const m = errText(e); ui.log(m, 'bad'); ui.phase(m);
+    if (S && (S.dtc || Object.keys(S.series).length)) finish();
+  } finally {
+    running = false; setBusy(false);
+    try { wake && wake.release(); } catch (e) {} wake = null;
+    try { transport && transport.disconnect(); } catch (e) {}
+  }
+}
+async function initElm() {
+  ui.phase('Setting up the adapter…');
+  let r = await elm.cmd('ATZ', 4000); await sleep(400);
+  S.meta.elm = (r.lines.find(l => /ELM|v\d/i.test(l)) || 'ELM327 compatible').trim();
+  for (const c of ['ATE0', 'ATL0', 'ATS0', 'ATH0', 'ATAT1', 'ATSP0']) await elm.cmd(c, 2000);
+  ui.log('Adapter: ' + S.meta.elm);
+  ui.phase('Talking to the engine computer (up to 15 s)…');
+  r = await elm.cmd('0100', 15000);
+  if (!hexLines(r.lines).some(l => l.startsWith('4100'))) {
+    const t = r.lines.join(' ');
+    throw new Error(!t || /UNABLE|NO DATA|ERROR|STOPPED|SEARCHING/i.test(t) ? 'The car did not answer. Switch the ignition ON (dash lights lit) and try again.' : 'Unexpected reply from adapter: ' + t);
+  }
+  const dpn = ((await elm.cmd('ATDPN', 2000)).lines[0] || '').replace(/^A/, '');
+  elm.isCAN = /^[6-9]$/.test(dpn); elm.slow = /^[3-5]$/.test(dpn);
+  S.meta.protocol = ((await elm.cmd('ATDP', 2000)).lines[0] || 'Unknown').replace(/^AUTO,\s*/i, '');
+  if (elm.isCAN) { const t = await elm.cmd('01001', 2000); elm.useOne = hexLines(t.lines).some(l => l.startsWith('4100')); }
+  S.sup = [...await elm.supported()];
+  ui.log('Protocol: ' + S.meta.protocol + ', ' + S.sup.length + ' live values supported', 'ok');
+}
+async function readDiagnostics() {
+  ui.phase('Reading fault codes…');
+  const st = await elm.dtcs('03'), pe = await elm.dtcs('07'), pm = await elm.dtcs('0A');
+  S.dtc = {stored: st.codes, pending: pe.codes, perm: pm.codes, permOk: pm.ok, manual: S.meta.manualCodes};
+  const all = [...new Set([...st.codes, ...pe.codes, ...pm.codes])];
+  ui.log(all.length ? 'Codes found: ' + all.join(', ') : 'No fault codes stored', all.length ? 'bad' : 'ok');
+  const sup = p => S.sup.includes(p);
+  if (sup('01')) { const b = await elm.pid01('01'); if (b && b.length >= 4) S.monitors = parseMonitors(b); }
+  for (const [p, k, f] of [['21', 'milKm', b => b[0] * 256 + b[1]], ['30', 'warmups', b => b[0]], ['31', 'clrKm', b => b[0] * 256 + b[1]]])
+    if (sup(p)) { const b = await elm.pid01(p); if (b && b.length >= (k === 'warmups' ? 1 : 2)) S.info[k] = f(b); }
+  ui.phase('Reading freeze frame and misfire counters…');
+  try { S.freeze = await elm.freeze(); } catch (e) {}
+  try { S.misfire = await elm.misfire(); } catch (e) {}
+  const rb = sup('0C') ? await elm.pid01('0C') : null, rpm = rb && rb.length >= 2 ? PIDS['0C'].f(rb) : 0;
+  if (rpm < 300) {
+    ui.phase('Key-on check (engine off)…');
+    const keys = {'05': 'ect', '0F': 'iat', '0B': 'map', '33': 'baro', '11': 'tps', '46': 'amb'}, acc = {};
+    for (let i = 0; i < 3; i++) for (const [p, k] of Object.entries(keys)) if (sup(p)) { const b = await elm.pid01(p); if (b && b.length >= 1) (acc[k] = acc[k] || []).push(PIDS[p].f(b)); }
+    const v = parseFloat(((await elm.cmd('ATRV', 2000)).lines[0] || ''));
+    S.koeo = {}; for (const k in acc) S.koeo[k] = acc[k].reduce((a, b) => a + b, 0) / acc[k].length;
+    if (isFinite(v)) S.koeo.volt = v;
+    ui.log('Key-on: coolant ' + fmt(S.koeo.ect, 0) + ' °C, intake air ' + fmt(S.koeo.iat, 0) + ' °C, MAP ' + fmt(S.koeo.map, 0) + ' kPa, battery ' + fmt(S.koeo.volt, 1) + ' V');
+  } else { S.meta.runningAtConnect = true; ui.log('Engine already running: key-on check skipped'); }
+}
+async function recordLoop() {
+  const sup = p => S.sup.includes(p);
+  const o2pid = sup('14') ? '14' : sup('34') ? '34' : sup('24') ? '24' : null;
+  const fast = ['0C', '06', o2pid, '0B'].filter(p => p && sup(p));
+  const med = ['07', '11', '0D', '03'].filter(sup);
+  const slow = ['05', '0F', '04', '0E', '15', '44', '10'].filter(sup);
+  S.t0 = clock(); S.engineStart = S.meta.runningAtConnect ? 0 : null;
+  await requestWake();
+  if (S.engineStart == null) { ui.phase('Start the engine now'); ui.log('Waiting for the engine to start…', 'ok'); if (transport.startEngineSoon) transport.startEngineSoon(); }
+  else ui.phase('Recording… keep this screen open');
+  let cycle = 0, lastUi = 0;
+  while (!stopFlag) {
+    const now = clock() - S.t0;
+    if (S.engineStart != null && now - S.engineStart >= S.meta.durationS) break;
+    if (S.engineStart == null && now > 600) { ui.log('Engine not started within 10 minutes: stopping', 'bad'); break; }
+    const list = [...fast]; if (cycle % 2 === 0) list.push(...med); if (cycle % 5 === 0) list.push(...slow);
+    for (const p of list) {
+      if (stopFlag) break;
+      const b = await elm.pid01(p);
+      if (!b || b.length < PIDS[p].l) continue;
+      const t = clock() - S.t0, v = PIDS[p].f(b);
+      addSample(PIDS[p].k, t, v);
+      if (p === '0C' && S.engineStart == null && v > 400) { S.engineStart = t; ui.log('Engine start detected, recording ' + mmss(S.meta.durationS), 'ok'); ui.phase('Recording… keep this screen open'); }
+    }
+    if (cycle % 10 === 0) { const v = parseFloat(((await elm.cmd('ATRV', 1500)).lines[0] || '')); if (isFinite(v)) addSample('volt', clock() - S.t0, v); }
+    cycle++;
+    if (performance.now() - lastUi > 350) { lastUi = performance.now(); updateLive(); }
+  }
+  updateLive();
+}
+function finish() {
+  for (const k in S.series) S.series[k].sort((a, b) => a[0] - b[0]);
+  S.analysis = analyze(S);
+  renderResults();
+  ui.phase(S.meta.demo ? 'Demo finished: report ready below' : 'Finished: report ready below');
+  $('#results').hidden = false;
+  setTimeout(() => $('#results').scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'}), 60);
+}
+
+/* ---------- CSV import ---------- */
+const NAME_MAP = [
+  [/engine\s*rpm|^rpm\b|engine speed/, 'rpm'], [/coolant/, 'ect'], [/intake air temp|^iat\b|air intake temp/, 'iat'],
+  [/short.?term fuel trim|^stft/, 'stft'], [/long.?term fuel trim|^ltft/, 'ltft'], [/manifold.*pressure|^map\b|intake.*absolute/, 'map'],
+  [/barometric|^baro/, 'baro'], [/throttle/, 'tps'], [/^(?!.*gps).*(vehicle speed|^speed\b)/, 'speed'], [/(calculated|engine) load|^load\b/, 'load'],
+  [/timing advance|ignition timing/, 'timing'], [/fuel system status|fuel status|fuel system 1/, 'fuelsys'], [/ambient/, 'amb'],
+  [/control module voltage|battery|obd.*voltage|adapter voltage|^voltage/, 'volt'], [/mass air flow|^maf\b/, 'maf'],
+];
+function keyFor(name) {
+  const n = String(name).toLowerCase();
+  if (/bank\s*2|b2s|\bb2\b/.test(n)) return null;
+  if (/command.*(equivalence|lambda|air.?fuel|afr)/.test(n)) return 'cmdlambda';
+  if (/(\bo2\b|o2 |oxygen|lambda|λ)/.test(n)) {
+    if (/trim|present|current|\bma\b/.test(n)) return null;
+    if (/s2\b|sensor\s*2|downstream/.test(n)) return 'o2s2';
+    if (/equivalence|lambda|ratio|λ/.test(n)) return 'lambda';
+    return 'o2';
+  }
+  for (const [re, k] of NAME_MAP) if (re.test(n)) return k;
+  return null;
+}
+function fuelsysFrom(s) {
+  const n = parseFloat(s); if (/^\s*\d+\s*$/.test(s)) return n;
+  s = String(s).toLowerCase();
+  if (/closed/.test(s)) return /fault|fail/.test(s) ? 16 : 2;
+  if (/open/.test(s)) return /fail|fault/.test(s) ? 8 : /load|decel/.test(s) ? 4 : 1;
+  return NaN;
+}
+function convert(k, v, unit) {
+  const u = String(unit || '').toLowerCase();
+  if (['ect', 'iat', 'amb'].includes(k) && /°f|fahrenheit|\(f\)|deg ?f\b/.test(u)) return (v - 32) * 5 / 9;
+  if (k === 'speed' && /mph/.test(u)) return v * 1.609;
+  if ((k === 'map' || k === 'baro') && /psi/.test(u)) return v * 6.895;
+  if ((k === 'map' || k === 'baro') && /inhg/.test(u)) return v * 3.386;
+  return v;
+}
+function importCSV(text, filename) {
+  const lines = text.replace(/^﻿/, '').split(/\r?\n/).filter(l => l.trim());
+  if (lines.length < 3) throw new Error('The file has no data rows.');
+  const delim = [';', '\t', ','].map(d => [d, lines[0].split(d).length]).sort((a, b) => b[1] - a[1])[0][0];
+  const split = l => { const out = []; let cur = '', q = false; for (const ch of l) { if (ch === '"') { q = !q; continue; } if (ch === delim && !q) { out.push(cur.trim()); cur = ''; } else cur += ch; } out.push(cur.trim()); return out; };
+  const num = s => { s = String(s == null ? '' : s).trim(); if (delim !== ',') s = s.replace(',', '.'); return /^-?[\d.]+(e-?\d+)?$/i.test(s) ? parseFloat(s) : NaN; };
+  const parseTime = s => { const n = num(s); if (isFinite(n)) return n; const m = /(\d+):(\d+):(\d+(?:[.,]\d+)?)/.exec(s || ''); if (m) return +m[1] * 3600 + +m[2] * 60 + parseFloat(m[3].replace(',', '.')); const d = Date.parse(s); return isNaN(d) ? NaN : d / 1000; };
+  const head = split(lines[0]), lh = head.map(h => h.toLowerCase());
+  const iT = lh.findIndex(h => /sec|time/.test(h)), iP = lh.findIndex(h => /^pid$|name|sensor|parameter/.test(h)), iV = lh.findIndex(h => /^value$|^val/.test(h)), iU = lh.findIndex(h => /unit/.test(h));
+  S = newSession('import'); S.meta.adapter = 'Imported log: ' + filename; S.meta.protocol = 'Not available (imported)';
+  const mapped = {}, raw = {};
+  const put = (name, t, val, unit) => {
+    const k = keyFor(name); if (!k || !isFinite(t)) return;
+    if (mapped[k] && mapped[k] !== name) return;
+    let v = k === 'fuelsys' ? fuelsysFrom(val) : num(val); if (!isFinite(v)) return;
+    mapped[k] = name; (raw[k] = raw[k] || []).push([t, convert(k, v, unit || name)]);
+  };
+  for (let i = 1; i < lines.length; i++) {
+    const r = split(lines[i]), t = parseTime(r[iT >= 0 ? iT : 0]);
+    if (iP >= 0 && iV >= 0) put(r[iP], t, r[iV], iU >= 0 ? r[iU] : '');
+    else head.forEach((h, j) => { if (j !== iT && r[j] != null && r[j] !== '') put(h, t, r[j], h); });
+  }
+  const keys = Object.keys(raw);
+  if (!keys.length) throw new Error('No known values found in this file. Export a Car Scanner recording as CSV and try again.');
+  const t0 = Math.min(...keys.map(k => Math.min(...raw[k].map(p => p[0]))));
+  for (const k of keys) S.series[k] = raw[k].map(([t, v]) => [t - t0, v]).sort((a, b) => a[0] - b[0]);
+  const rpm = S.series.rpm || [];
+  const st = rpm.find(p => p[1] > 400);
+  S.engineStart = st ? st[0] : (rpm.length ? null : 0);
+  S.tEnd = Math.max(...keys.map(k => S.series[k][S.series[k].length - 1][0]));
+  S.meta.durationS = S.engineStart != null ? S.tEnd - S.engineStart : 0;
+  S.dtc = {stored: [], pending: [], perm: [], manual: S.meta.manualCodes, notRead: true};
+  if (st && rpm.length && rpm[0][1] < 100) {
+    const pre = k => (S.series[k] || []).filter(p => p[0] < st[0]).map(p => p[1]);
+    S.koeo = {};
+    for (const k of ['ect', 'iat', 'map', 'baro', 'tps', 'volt']) { const a = pre(k); if (a.length) S.koeo[k] = a.reduce((x, y) => x + y, 0) / a.length; }
+    if (!Object.keys(S.koeo).length) S.koeo = null;
+  }
+  ui.log('Imported ' + keys.length + ' values: ' + keys.map(k => KEYDEF[k].n).join(', '), 'ok');
+  finish();
+}
+
+/* ---------- Analysis ---------- */
+function stats(a) {
+  if (!a || !a.length) return null;
+  let s = 0, mn = Infinity, mx = -Infinity; for (const v of a) { s += v; if (v < mn) mn = v; if (v > mx) mx = v; }
+  const m = s / a.length; let q = 0; for (const v of a) q += (v - m) ** 2;
+  const so = [...a].sort((x, y) => x - y), pc = p => so[Math.min(so.length - 1, Math.floor(p * so.length))];
+  return {n: a.length, mean: m, min: mn, max: mx, sd: Math.sqrt(q / a.length), p5: pc(.05), p95: pc(.95)};
+}
+function valAt(k, t) {
+  const d = S.series[k]; if (!d || !d.length) return null;
+  if (t <= d[0][0]) return d[0][1];
+  let lo = 0, hi = d.length - 1;
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (d[m][0] <= t) lo = m; else hi = m - 1; }
+  return d[lo][1];
+}
+function analyze(S) {
+  const F = [], add = (sec, title, status, result, meaning) => F.push({sec, title, status, result, meaning});
+  const SUS = {
+    ect: {short: 'Coolant temperature sensor', ph: 'the coolant temperature sensor', name: 'Coolant temperature sensor giving a false "cold" reading', s: 0, f: [], a: [],
+      fix: 'Compare the scanner coolant reading with the dashboard gauge and with how hot the top radiator hose feels after a drive, and check the sensor plug for corrosion. A falsely cold reading makes the ECU add extra fuel all the time.'},
+    o2: {short: 'Upstream O2 sensor or its heater', ph: 'the upstream O2 sensor or its heater', name: 'Upstream O2 sensor or its heater circuit (the P0135 area)', s: 0, f: [], a: [],
+      fix: 'Check the fuse that feeds the O2 sensor heater, then the sensor plug and wiring near the exhaust manifold. A multimeter check of the heater resistance (value in the workshop manual) confirms a dead heater before you buy a sensor.'},
+    map: {short: 'MAP sensor or its hose', ph: 'the MAP sensor or its hose', name: 'MAP sensor or its vacuum hose', s: 0, f: [], a: [],
+      fix: 'Inspect the MAP sensor plug and any vacuum hose to it for cracks or oil. With the engine off it should read about the same as outside air pressure (about 100 to 102 kPa near sea level).'},
+    fuel: {short: 'Excess fuel delivery', ph: 'excess fuel delivery', name: 'Too much fuel going in: leaking injector, high fuel pressure or a purge valve stuck open', s: 0, f: [], a: [],
+      fix: 'Check whether the engine oil smells of petrol or the level has risen. A workshop can test fuel pressure, injector leak-down and the EVAP purge valve.'},
+    ign: {short: 'Ignition misfire', ph: 'an ignition misfire', name: 'Ignition misfire: spark plugs, coils or leads', s: 0, f: [], a: [],
+      fix: 'Remove and compare all four spark plugs: one wet or sooty plug points to that cylinder. Swapping coils between cylinders shows whether a misfire follows the coil.'},
+    air: {short: 'Air leak or idle control', ph: 'an air leak or idle control fault', name: 'Air leak, dirty throttle body or idle control problem', s: 0, f: [], a: [],
+      fix: 'Listen for hissing around the intake at idle, check every intake and vacuum hose, and clean the throttle body.'},
+  };
+  const ev = (k, w, txt) => { const o = SUS[k]; o.s += w; (w > 0 ? o.f : o.a).push(txt); };
+  const sy = S.meta.symptoms.join(' ').toLowerCase(), smoke = /smoke/.test(sy);
+  const has = k => S.series[k] && S.series[k].length > 0;
+  const es = S.engineStart;
+  const run = t => es != null && t >= es && (has('rpm') ? (valAt('rpm', t) || 0) > 400 : true);
+  const stopped = t => !has('speed') || (valAt('speed', t) || 0) < 3;
+  const idle = t => { const r = has('rpm') ? valAt('rpm', t) || 0 : 800; return run(t) && r < 1300 && stopped(t); };
+  const warm = t => has('ect') ? valAt('ect', t) >= 70 : es != null && t - es > 240;
+  const closed = t => has('fuelsys') ? isClosed(valAt('fuelsys', t)) : true;
+  const elev = t => { const r = valAt('rpm', t) || 0; return run(t) && r >= 1800 && r <= 3300 && stopped(t); };
+  const pick = (k, c) => (S.series[k] || []).filter(([t]) => c(t));
+  const vals = a => a.map(p => p[1]);
+  const runSecs = es != null ? Math.max(0, (S.tEnd || 0) - es) : 0;
+  const runData = has('rpm') && pick('rpm', run).length > 5;
+
+  /* fault codes */
+  const d = S.dtc || {stored: [], pending: [], perm: [], manual: []};
+  const codes = [...new Set([...d.stored, ...d.pending, ...d.perm, ...(d.manual || [])])];
+  const hasC = re => codes.filter(c => re.test(c));
+  if (d.notRead) add('Fault codes', 'Fault codes', d.manual.length ? 'bad' : 'na', d.manual.length ? 'Entered by you: ' + d.manual.join(', ') : 'Not read (imported log)', 'Codes come from a live connection. Type codes from Car Scanner into the form to include them.');
+  else if (!codes.length) add('Fault codes', 'Fault codes', 'ok', 'No stored, pending or permanent codes', 'The ECU has not flagged a circuit fault. Rich running can still happen without a code.');
+  else add('Fault codes', 'Fault codes', 'bad', codes.map(c => c + ' ' + dtcText(c)).join('; '), 'A code names the circuit the ECU distrusts, not the part to buy.');
+  let x;
+  if ((x = hasC(/^P0(13[0-5]|03[0-2])$|^P219[56]$|^P223[789]$/)).length) ev('o2', 3, 'Fault code ' + x.join(', ') + ' points at the upstream O2 sensor circuit');
+  if ((x = hasC(/^P011[5-8]$|^P012[58]$/)).length) ev('ect', 3, 'Coolant temperature code ' + x.join(', '));
+  if ((x = hasC(/^P010[5-9]$/)).length) ev('map', 3, 'MAP sensor code ' + x.join(', '));
+  if ((x = hasC(/^P0172$/)).length) ev('fuel', 2, 'P0172: ECU has hit its limit trying to lean the mixture');
+  if ((x = hasC(/^P030[0-4]$|^P035[1-4]$/)).length) ev('ign', 3, 'Misfire or coil code ' + x.join(', '));
+  if ((x = hasC(/^P050[5-7]$/)).length) ev('air', 2, 'Idle control code ' + x.join(', '));
+  if ((x = hasC(/^P0171$/)).length) { ev('air', 2, 'P0171 lean code'); if (smoke) ev('o2', 1, 'Lean code while the exhaust smokes black: the O2 sensor may be reading falsely lean'); }
+  if ((x = hasC(/^P020[1-4]$/)).length) ev('fuel', 2, 'Injector circuit code ' + x.join(', '));
+  if (S.monitors) {
+    const m = S.monitors, inc = m.list.filter(l => !l.done).map(l => l.n);
+    add('Fault codes', 'Check-engine light and readiness', m.mil ? 'bad' : 'ok', (m.mil ? 'Light ON' : 'Light off') + ', ' + m.count + ' code(s). Incomplete self-tests: ' + (inc.join(', ') || 'none'),
+      inc.includes('O2 sensor heater') ? 'The ECU has not passed its O2 heater self-test since codes were last cleared.' : 'Self-tests that are incomplete have not run since codes were cleared, or keep failing.');
+  }
+  if (S.info.warmups != null || S.info.clrKm != null) add('Fault codes', 'Since codes were last cleared', S.info.warmups != null && S.info.warmups < 3 ? 'warn' : 'info', (S.info.warmups != null ? S.info.warmups + ' warm-ups' : '') + (S.info.clrKm != null ? ', ' + S.info.clrKm + ' km' : ''), 'If codes were cleared recently, some faults may not have returned yet.');
+  if (S.freeze) {
+    const v = S.freeze.vals;
+    add('Fault codes', 'Freeze frame (' + S.freeze.dtc + ')', 'info', 'When it was set: coolant ' + fmt(v.ect, 0) + ' °C, ' + fmt(v.rpm, 0) + ' rpm, load ' + fmt(v.load, 0) + ' %, trims ' + fmt(v.stft, 1) + ' / ' + fmt(v.ltft, 1) + ' %, ' + (v.fuelsys != null ? FUELSYS[v.fuelsys] || 'status ' + v.fuelsys : 'fuel status n/a'), 'A snapshot of the engine at the moment the first code was stored.');
+  }
+  if (S.misfire) {
+    const rows = Object.entries(S.misfire).map(([c, o]) => 'cyl ' + c + ': ' + (o.last ?? '–') + (o.avg != null ? ' (avg ' + o.avg + ')' : ''));
+    const worst = Math.max(...Object.values(S.misfire).map(o => Math.max(o.last || 0, o.avg || 0)));
+    const wc = Object.entries(S.misfire).filter(([c, o]) => Math.max(o.last || 0, o.avg || 0) === worst).map(([c]) => c);
+    const st = worst > 20 ? 'bad' : worst > 0 ? 'warn' : 'ok';
+    add('Ignition', 'Misfire counters (ECU)', st, rows.join(', '), worst > 0 ? 'Cylinder ' + wc.join(' & ') + ' has recorded misfires. Unburnt fuel from a misfire shows up as black smoke and fools the O2 sensor into reading lean.' : 'No misfires counted in the last driving cycle.');
+    if (worst > 20) ev('ign', 3, 'ECU counted ' + worst + ' misfires on cylinder ' + wc.join(' & ')); else if (worst > 0) ev('ign', 1, 'A few misfires counted on cylinder ' + wc.join(' & ')); else ev('ign', -1, 'ECU misfire counters are at zero');
+  } else add('Ignition', 'Misfire counters (ECU)', 'na', 'Not available from this car', 'Inspect the spark plugs to check for misfire.');
+
+  /* key-on engine-off */
+  const k = S.koeo;
+  if (k) {
+    if (k.map != null) {
+      const ref = k.baro != null ? k.baro : 101, df = k.map - ref;
+      if (Math.abs(df) <= 5) { add('Key-on, engine off', 'MAP sensor vs outside air pressure', 'ok', fmt(k.map, 0) + ' kPa (expected about ' + fmt(ref, 0) + ')', 'With the engine stopped, the MAP sensor reads atmospheric pressure correctly.'); ev('map', -1, 'Reads correct air pressure with the engine off'); }
+      else { add('Key-on, engine off', 'MAP sensor vs outside air pressure', 'bad', fmt(k.map, 0) + ' kPa (expected about ' + fmt(ref, 0) + ')', 'Off by ' + fmt(Math.abs(df), 0) + ' kPa. A MAP sensor that reads high makes the ECU think more air is going in, so it adds fuel.'); ev('map', df > 0 ? 4 : 3, 'Engine-off MAP reading is ' + fmt(Math.abs(df), 0) + ' kPa ' + (df > 0 ? 'too high' : 'too low')); }
+    }
+    if (k.ect != null) {
+      const air = k.iat != null ? k.iat : S.meta.ambient, df = air != null ? k.ect - air : null, stt = S.meta.engineState;
+      let st = 'info', res = 'Coolant ' + fmt(k.ect, 0) + ' °C, intake air ' + fmt(k.iat, 0) + ' °C' + (S.meta.ambient != null ? ', outside ' + fmt(S.meta.ambient, 0) + ' °C' : ''), mean = '';
+      if (k.ect <= -30) { st = 'bad'; mean = 'A reading near -40 °C means the sensor circuit is open: the ECU thinks the engine is freezing and floods it with fuel.'; ev('ect', 5, 'Coolant sensor reads ' + fmt(k.ect, 0) + ' °C: open circuit'); }
+      else if (k.ect >= 130) { st = 'bad'; mean = 'An impossibly high reading points to a shorted sensor or wiring.'; ev('ect', 2, 'Coolant sensor reads implausibly hot with the engine off'); }
+      else if (stt === 'warm' && k.ect < 50) { st = 'bad'; mean = 'You said the engine was warm, but the ECU sees a cold engine. That alone makes it run rich.'; ev('ect', 4, 'Reads ' + fmt(k.ect, 0) + ' °C on an engine you reported as warm'); }
+      else if (df == null) { mean = 'Add the outside temperature to compare.'; }
+      else if (stt === 'cold' || Math.abs(df) <= 8) {
+        if (Math.abs(df) <= 8) { st = 'ok'; mean = 'On a cold engine coolant and air should read within a few degrees of each other, and they do.'; ev('ect', -2, 'Cold-engine coolant reading matches the air temperature'); }
+        else if (df < -8) { st = 'bad'; mean = 'Coolant reads ' + fmt(-df, 0) + ' °C colder than the air on a cold engine. The ECU will add extra fuel as if the engine were colder than it is.'; ev('ect', 4, 'Cold coolant reading is ' + fmt(-df, 0) + ' °C below air temperature'); }
+        else { st = 'warn'; mean = 'Coolant reads warmer than the air. Either the engine was not fully cold, or the sensor reads high (that would cause lean, not rich, running).'; }
+      } else { mean = 'The engine was not fully cold, so this check cannot judge the sensor. Repeat after the car has stood 6+ hours.'; }
+      add('Key-on, engine off', 'Coolant sensor plausibility', st, res, mean);
+    }
+    if (k.volt != null) add('Key-on, engine off', 'Battery, engine off', k.volt < 12.0 ? 'warn' : 'ok', fmt(k.volt, 1) + ' V', k.volt < 12.0 ? 'Battery is low. Charge it; low voltage can upset sensor readings.' : 'Battery voltage is fine (12.2 to 12.9 V is normal at rest).');
+  } else add('Key-on, engine off', 'Key-on checks', 'na', S.meta.runningAtConnect ? 'Skipped: the engine was already running' : 'No key-on data', 'Connect with the ignition ON and the engine stopped to run these checks.');
+
+  if (!runData) {
+    add('Data quality', 'Engine running data', S.meta.durationS > 0 ? 'warn' : 'na', S.meta.durationS > 0 ? 'No running data recorded' : 'Key-on only test', 'Run the 5-minute test with the engine idling for fuel-control and sensor checks.');
+  } else {
+    if (runSecs < 120) add('Data quality', 'Recording length', 'warn', mmss(runSecs) + ' of running data', 'Short recordings make the results less certain. Five minutes is better.');
+    /* charging */
+    const vr = stats(vals(pick('volt', run)));
+    if (vr) add('Electrical', 'Charging voltage, engine running', vr.mean < 13.2 ? 'warn' : vr.mean > 15 ? 'bad' : 'ok', fmt(vr.mean, 1) + ' V (range ' + fmt(vr.min, 1) + ' to ' + fmt(vr.max, 1) + ')', vr.mean < 13.2 ? 'Alternator output looks low (13.5 to 14.8 V is normal).' : vr.mean > 15 ? 'Overcharging: have the alternator regulator checked.' : 'Alternator is charging normally.');
+    /* coolant while running */
+    const er = pick('ect', run);
+    if (er.length > 2) {
+      const first = er[0][1], lastV = er[er.length - 1][1], mx = Math.max(...vals(er)), span = er[er.length - 1][0] - er[0][0];
+      let jumps = 0; for (let i = 1; i < er.length; i++) if (Math.abs(er[i][1] - er[i - 1][1]) >= 8 && er[i][0] - er[i - 1][0] < 6) jumps++;
+      let st, mean;
+      if (jumps >= 2) { st = 'bad'; mean = 'The reading jumps around. Look for a loose plug or broken wire at the coolant sensor.'; ev('ect', 3, 'Coolant reading jumped ' + jumps + ' times'); }
+      else if (mx >= 108) { st = 'bad'; mean = 'The engine is overheating. Stop and check the coolant level and fan before more tests.'; }
+      else if (lastV >= 75) { st = 'ok'; mean = 'Reached normal running temperature (about 80 to 100 °C).'; ev('ect', -1, 'Coolant warmed up normally'); }
+      else if (span >= 240 && lastV - first < 8 && lastV < 65) { st = 'warn'; mean = 'Barely rose in ' + mmss(span) + '. A thermostat stuck open or a sensor reading low keeps the ECU in cold-engine (rich) mode.'; ev('ect', 2, 'Coolant reading barely rose during the test'); }
+      else { st = 'info'; mean = 'Still warming up. Normal temperature was not reached, so the fuel-control results below cover a partly cold engine.'; }
+      if (S.meta.engineState === 'warm' && first < 50 && st !== 'bad') { st = 'bad'; mean = 'You said the engine was warm, but it read ' + fmt(first, 0) + ' °C at start.'; ev('ect', 3, 'Started at ' + fmt(first, 0) + ' °C on an engine you reported as warm'); }
+      add('Temperatures', 'Coolant while running', st, fmt(first, 0) + ' → ' + fmt(lastV, 0) + ' °C over ' + mmss(span), mean);
+    }
+    /* fuel control loop */
+    const fr = pick('fuelsys', run);
+    if (fr.length > 2) {
+      const fw = fr.filter(([t]) => warm(t)), cf = a => a.filter(p => isClosed(p[1])).length / a.length;
+      const fc = fr.find(p => isClosed(p[1])), tcl = fc ? fc[0] - es : null;
+      if (fr.some(p => p[1] === 16)) { add('Fuel control', 'Fuel control mode', 'bad', 'ECU reports closed loop with an O2 sensor fault', 'The ECU is flagging a problem with one oxygen sensor.'); ev('o2', 3, 'ECU reports an O2 sensor fault in closed loop'); }
+      else if (fr.some(p => p[1] === 8)) { add('Fuel control', 'Fuel control mode', 'bad', 'Open loop because of a system fault', 'The ECU gave up on O2 feedback because of a fault and is running on its fuel map.'); ev('o2', 2, 'ECU in open loop due to a system fault'); }
+      else if (fw.length >= 5) {
+        const c = cf(fw);
+        if (c < 0.5) { add('Fuel control', 'Fuel control mode, warm engine', 'bad', 'Closed loop only ' + Math.round(c * 100) + '% of warm running time', 'On a warm engine the ECU should be steering the mixture with the O2 sensor. Stuck in open loop it runs on its fuel map, usually rich.'); ev('o2', 3, 'Stayed in open loop on a warm engine'); }
+        else { add('Fuel control', 'Fuel control mode, warm engine', 'ok', 'Closed loop ' + Math.round(c * 100) + '% of warm running time' + (tcl != null ? ', first after ' + mmss(tcl) : ''), 'The ECU is using the O2 sensor to control the mixture.'); ev('o2', -1, 'Reached closed-loop fuel control'); }
+      } else {
+        add('Fuel control', 'Fuel control mode', fc ? 'info' : 'warn', fc ? 'Closed loop after ' + mmss(tcl) : 'Never reached closed loop (' + mmss(runSecs) + ' of running)', fc ? 'Engine did not get fully warm, so this is only a partial check.' : 'Normal for the first minutes from cold. If it stays open loop after the engine is warm, the O2 sensor or heater is suspect.');
+        if (!fc && runSecs > 200) ev('o2', 2, 'No closed loop after ' + mmss(runSecs) + ' of running');
+      }
+      if (tcl != null && tcl > 180 && S.meta.engineState !== 'warm') ev('o2', 1, 'Took ' + mmss(tcl) + ' to reach closed loop: typical of a sensor heated only by the exhaust');
+    } else add('Fuel control', 'Fuel control mode', 'na', 'Not reported by this car', '');
+    /* fuel trims */
+    const tr = pick('stft', t => run(t) && warm(t) && closed(t)).map(([t, v]) => ({t, s: v, l: valAt('ltft', t) || 0}));
+    const lt = stats(vals(pick('ltft', run)));
+    if (tr.length >= 8) {
+      const ti = tr.filter(p => idle(p.t)), te = tr.filter(p => elev(p.t));
+      const sum = a => stats(a.map(p => p.s + p.l)), si = sum(ti.length >= 8 ? ti : tr), ss = stats(tr.map(p => p.s));
+      const tot = si.mean, st = Math.abs(tot) >= 20 ? 'bad' : Math.abs(tot) >= 10 ? 'warn' : 'ok';
+      const res = 'Total ' + (tot > 0 ? '+' : '') + fmt(tot, 1) + '% (short ' + fmt(ss.mean, 1) + ', long ' + fmt(lt ? lt.mean : null, 1) + ')';
+      let mean;
+      if (tot <= -10) { mean = 'The ECU is pulling ' + fmt(-tot, 0) + '% fuel out, so something is adding fuel it did not ask for.'; ev('fuel', tot <= -20 ? 4 : 3, 'Warm closed-loop fuel trims ' + fmt(tot, 1) + '%: engine getting more fuel than commanded'); }
+      else if (tot >= 10) { mean = 'The ECU is adding ' + fmt(tot, 0) + '% fuel because the O2 sensor says the engine is lean.'; ev('air', 2, 'Fuel trims +' + fmt(tot, 1) + '%: ECU sees unmetered air'); if (smoke) { ev('o2', 2, 'ECU adds fuel while the exhaust smokes black: the O2 sensor may be reading falsely lean, or air leaks into the exhaust before it'); ev('ign', 1, 'Misfires also make the O2 sensor read lean'); } }
+      else { mean = 'Fuel trims are within ±10%, so the ECU is not fighting a big fuel error at the moment.'; ev('fuel', -2, 'Fuel trims normal in warm closed loop'); }
+      add('Fuel control', 'Fuel trims, warm idle', st, res, mean);
+      if (te.length >= 8 && ti.length >= 8) {
+        const se = sum(te), di = si.mean, de = se.mean;
+        let m2 = 'Idle ' + fmt(di, 1) + '% vs 2,000-3,000 rpm ' + fmt(de, 1) + '%.', st2 = 'info';
+        if (di <= -10 && Math.abs(de) < 7) { m2 += ' Rich mostly at idle: typical of a leaking injector or purge valve.'; ev('fuel', 1, 'Rich mostly at idle'); st2 = 'warn'; }
+        if (di >= 10 && de < 7) { m2 += ' Lean at idle that improves with revs: typical of a vacuum leak.'; ev('air', 2, 'Lean at idle, normal with revs'); st2 = 'warn'; }
+        add('Fuel control', 'Fuel trims, idle vs raised revs', st2, fmt(di, 1) + ' / ' + fmt(de, 1) + ' %', m2);
+      }
+    } else {
+      add('Fuel control', 'Fuel trims, warm idle', 'na', has('stft') ? 'Not enough warm closed-loop data' : 'Not reported', 'Fuel trims only mean something once the engine is warm and in closed loop. Run a longer test, or start with a warm engine.');
+    }
+    if (lt && Math.abs(lt.mean) >= 15) { add('Fuel control', 'Learned (long-term) correction', 'bad', fmt(lt.mean, 1) + '%', lt.mean < 0 ? 'The ECU has learned to remove a lot of fuel over previous drives: the engine has been running rich for a while.' : 'The ECU has learned to add a lot of fuel over previous drives.'); ev(lt.mean < 0 ? 'fuel' : 'air', 2, 'Long-term trim has learned ' + fmt(lt.mean, 1) + '%'); }
+    /* upstream O2 */
+    const o2set = (() => { const a = pick('o2', t => run(t) && warm(t) && closed(t)); return a.length >= 15 ? {a, ctx: 'warm, closed loop'} : {a: pick('o2', t => run(t) && t - es > 90), ctx: 'after the first 90 s'}; })();
+    if (has('o2') && o2set.a.length >= 10) {
+      const v = vals(o2set.a), s = stats(v), lo = v.filter(x => x < 0.3).length / v.length, hi = v.filter(x => x > 0.6).length / v.length;
+      let cross = 0, state = null; for (const x of v) { const n = x < 0.4 ? 'L' : x > 0.5 ? 'H' : state; if (state && n !== state) cross++; state = n; }
+      const mins = Math.max(0.2, (o2set.a[o2set.a.length - 1][0] - o2set.a[0][0]) / 60), cpm = cross / mins;
+      const res = 'Avg ' + fmt(s.mean, 2) + ' V, range ' + fmt(s.min, 2) + ' to ' + fmt(s.max, 2) + ' V, about ' + fmt(cpm, 0) + ' switches/min (' + o2set.ctx + ')';
+      let st, mean;
+      if (s.max - s.min < 0.15 && s.mean > 0.3 && s.mean < 0.6) { st = 'bad'; mean = 'Flat near 0.45 V: the sensor is not producing a signal. A cold or dead sensor (often a failed heater) looks exactly like this, and the ECU cannot trim the mixture.'; ev('o2', 4, 'Upstream O2 signal flat at about ' + fmt(s.mean, 2) + ' V'); }
+      else if (hi > 0.8) { st = 'bad'; mean = 'Reading rich almost all the time. Either the engine really is rich, or the sensor is stuck high.'; if (lt && lt.mean <= -8 || tr.length && tr.reduce((a, p) => a + p.s + p.l, 0) / tr.length <= -10) ev('fuel', 2, 'O2 sensor sees rich exhaust even though the ECU is removing fuel'); else ev('o2', 2, 'O2 sensor stuck high without matching fuel correction'); }
+      else if (lo > 0.8) { st = 'bad'; mean = 'Reading lean almost all the time. With black smoke this points to a sensor reading falsely lean, an exhaust leak before the sensor, or a misfire, and the ECU responds by adding fuel.'; ev('o2', smoke ? 3 : 2, 'O2 sensor stuck low (lean)'); if (smoke) ev('ign', 1, 'Lean O2 reading with black smoke can come from misfires'); }
+      else if (lo < 0.05 && s.mean > 0.55) { st = 'warn'; mean = 'It moves, but rarely drops below 0.3 V, so the exhaust stays on the rich side (or the sensor reads high). A healthy sensor swings right down to about 0.1 V.'; if (tr.length && tr.reduce((a, p) => a + p.s + p.l, 0) / tr.length <= -10) ev('fuel', 1, 'O2 sensor stays on the rich side even while the ECU removes fuel'); else ev('o2', 2, 'O2 signal biased high without matching fuel correction'); }
+      else if (hi < 0.05 && s.mean < 0.35) { st = 'warn'; mean = 'It moves, but rarely rises above 0.6 V, so it reads lean most of the time. With black smoke, suspect a sensor reading low or an exhaust leak before it.'; ev('o2', smoke ? 2 : 1, 'O2 signal biased low (lean)'); }
+      else if (cpm < 4) { st = 'warn'; mean = 'Moving, but slowly. A lazy sensor makes the ECU over-correct, which can cause rich running and a hunting idle. (The adapter samples a few times a second, so real switching is faster than shown.)'; ev('o2', 2, 'Upstream O2 sensor switching slowly'); }
+      else { st = 'ok'; mean = 'Switching between rich and lean as it should.'; ev('o2', -3, 'Upstream O2 sensor switching normally'); }
+      add('O2 sensors', 'Upstream O2 sensor (B1S1)', st, res, mean);
+      const s2 = stats(vals(pick('o2s2', t => run(t) && t - es > 90)));
+      if (s2) {
+        let m3 = 'Downstream sensor: steady 0.6 to 0.8 V is normal with a working catalyst.', st3 = 'info';
+        if (s2.mean > 0.75 && lo > 0.6) { m3 = 'Downstream sensor sees rich exhaust while the upstream one reads lean: the upstream sensor is likely giving a false reading.'; st3 = 'bad'; ev('o2', 3, 'Downstream sensor rich while upstream reads lean'); }
+        else if (s2.mean > 0.8) m3 = 'Downstream sensor reads rich: the exhaust really does carry extra fuel.';
+        add('O2 sensors', 'Downstream O2 sensor (B1S2)', st3, 'Avg ' + fmt(s2.mean, 2) + ' V', m3);
+      }
+    } else if (has('lambda')) {
+      const s = stats(vals(pick('lambda', t => run(t) && warm(t))));
+      if (s) { const st = s.mean < 0.97 ? 'bad' : s.mean > 1.03 ? 'warn' : 'ok'; add('O2 sensors', 'Upstream air-fuel sensor (lambda)', st, 'Avg λ ' + fmt(s.mean, 3), st === 'bad' ? 'Below 1.00 means rich: more fuel than ideal.' : st === 'warn' ? 'Above 1.00 means lean.' : 'Close to 1.00: ideal mixture.'); if (st === 'bad') ev('fuel', 2, 'Wideband sensor shows rich mixture'); }
+    } else add('O2 sensors', 'Upstream O2 sensor (B1S1)', 'na', has('o2') ? 'Not enough data' : 'Not reported by this car', '');
+    const cl = stats(vals(pick('cmdlambda', t => idle(t) && warm(t))));
+    if (cl) { const st = cl.mean < 0.97 ? 'warn' : 'ok'; add('Fuel control', 'Mixture the ECU is asking for', st, 'λ ' + fmt(cl.mean, 3), st === 'warn' ? 'The ECU is deliberately commanding a rich mixture on a warm engine, usually because a sensor tells it the engine is cold or the O2 feedback is missing.' : 'The ECU is asking for a normal mixture.'); if (st === 'warn') { ev('ect', 1, 'ECU commanding rich on a warm engine'); ev('o2', 1, 'ECU commanding rich on a warm engine'); } }
+    /* idle quality */
+    const ir = stats(vals(pick('rpm', t => idle(t) && t - es > 30)));
+    if (ir && ir.n >= 15) {
+      const rng = ir.p95 - ir.p5, wIdle = stats(vals(pick('rpm', t => idle(t) && warm(t) && t - es > 30)));
+      const st = ir.sd > 60 || rng > 200 ? 'bad' : ir.sd > 30 || rng > 120 ? 'warn' : 'ok';
+      add('Idle', 'Idle stability', st, 'Avg ' + fmt(ir.mean, 0) + ' rpm, swinging ' + fmt(ir.p5, 0) + ' to ' + fmt(ir.p95, 0) + ' (±' + fmt(ir.sd, 0) + ')', st === 'ok' ? 'Idle is steady.' : 'Idle speed is hunting up and down. Common causes: air leak, dirty throttle body or idle valve, misfire, or unstable fuel control.');
+      if (st === 'bad') { ev('air', 2, 'Idle hunting ' + fmt(ir.p5, 0) + ' to ' + fmt(ir.p95, 0) + ' rpm'); ev('ign', 1, 'Rough, hunting idle'); } else if (st === 'warn') ev('air', 1, 'Slightly unsteady idle');
+      if (wIdle && wIdle.n >= 10) add('Idle', 'Warm idle speed', wIdle.mean > 950 || wIdle.mean < 550 ? 'warn' : 'ok', fmt(wIdle.mean, 0) + ' rpm', 'A small warm engine usually idles at about 650 to 800 rpm with no load.');
+      const dr = pick('rpm', t => idle(t) && t - es > 30); let dips = 0;
+      for (let i = 1; i < dr.length; i++) if (dr[i - 1][1] - dr[i][1] > 160 && dr[i][0] - dr[i - 1][0] < 1.6) dips++;
+      if (dips >= 3 && st !== 'bad') { add('Idle', 'Sudden RPM drops', 'warn', dips + ' sharp drops', 'Quick stumbles at idle can be misfires.'); ev('ign', 1, dips + ' sudden RPM drops at idle'); }
+    }
+    const mr = stats(vals(pick('map', t => idle(t) && warm(t) && t - es > 30))) || stats(vals(pick('map', t => idle(t) && t - es > 60)));
+    if (mr) {
+      const st = mr.mean > 50 ? 'bad' : mr.mean > 42 ? 'warn' : 'ok';
+      add('Idle', 'Manifold pressure at idle', st, fmt(mr.mean, 0) + ' kPa (±' + fmt(mr.sd, 1) + ')', st === 'ok' ? 'Healthy vacuum: about 25 to 40 kPa absolute is normal at idle near sea level. (Workshop books sometimes quote vacuum instead, about 65 to 73 kPa below atmosphere, which is the same thing.)' : 'High pressure means weak vacuum: an air leak, retarded timing, misfire, or a MAP sensor reading high. This engine meters fuel from MAP, so a high reading means more fuel.');
+      if (st !== 'ok') { ev('map', 2, 'Idle MAP high at ' + fmt(mr.mean, 0) + ' kPa'); ev('air', 1, 'Weak idle vacuum'); }
+      if (mr.sd > 4) { add('Idle', 'Manifold pressure steadiness', 'warn', '±' + fmt(mr.sd, 1) + ' kPa', 'Vacuum is swinging with the idle, consistent with a hunting idle or air leak.'); ev('air', 1, 'Idle vacuum swinging'); }
+    }
+    const ld = stats(vals(pick('load', t => idle(t) && warm(t))));
+    if (ld) add('Idle', 'Engine load at idle', ld.mean > 45 ? 'warn' : 'info', fmt(ld.mean, 0) + ' %', 'About 15 to 35% is typical for a warm idle with everything switched off.');
+    const tm = stats(vals(pick('timing', t => idle(t) && t - es > 30)));
+    if (tm) add('Ignition', 'Timing advance at idle', tm.sd > 6 ? 'warn' : 'info', fmt(tm.mean, 1) + '° (±' + fmt(tm.sd, 1) + ')', tm.sd > 6 ? 'Timing is jumping around: the ECU is using it to hold the idle up.' : 'For reference.');
+  }
+  if (/oil/.test(sy)) { ev('fuel', 2, 'You reported petrol in the oil: fuel is washing past the rings'); add('Safety', 'Petrol in the engine oil', 'bad', 'Reported by you', 'Change the oil after the fault is fixed, and avoid running the engine until then.'); }
+
+  const ranked = Object.entries(SUS).map(([key, o]) => Object.assign({key}, o)).sort((a, b) => b.s - a.s);
+  ranked.forEach(r => { r.label = r.s >= 4 ? 'Strong evidence' : r.s >= 2 ? 'Some evidence' : r.s >= 0 ? (r.f.length ? 'Weak evidence' : 'No evidence either way') : 'Looks fine'; r.pct = Math.max(3, Math.min(100, (r.s + 2) * 10)); });
+  const top = ranked[0], second = ranked[1];
+  let headline, summary;
+  const probs = F.filter(f => f.status === 'bad').length, warns = F.filter(f => f.status === 'warn').length;
+  if (!runData && !k && !codes.length) { headline = 'Not enough data to diagnose'; summary = 'The recording has too little engine data. Connect with the ignition on and run the 5-minute test.'; }
+  else if (top.s >= 4 && second.s >= 4) { headline = 'Two leads: ' + top.ph + ', and ' + second.ph; summary = 'Both have strong evidence. They can feed each other: fix and re-test the first, then record again.'; }
+  else if (top.s >= 4) { headline = 'Data points to ' + top.ph; summary = top.f.slice(0, 2).join('. ') + '.'; }
+  else if (top.s >= 2) { headline = 'Leading suspect: ' + top.ph; summary = 'Some evidence, not conclusive. ' + top.f[0] + '.'; }
+  else { headline = 'No clear electrical fault in this recording'; summary = 'Sensors and fuel control look reasonable here. Check spark plugs, air filter and fuel pressure next.'; }
+  summary += ' ' + probs + ' problem' + (probs === 1 ? '' : 's') + ' and ' + warns + ' item' + (warns === 1 ? '' : 's') + ' to watch across ' + F.length + ' checks.';
+  const next = [];
+  ranked.filter(r => r.s >= 2).slice(0, 3).forEach(r => next.push(r.short + ': ' + r.fix));
+  next.push('Free checks that OBD cannot see: air filter condition, intake hoses for cracks, and the colour of all four spark plugs (all black and dry = rich mixture; one wet = that cylinder).');
+  if (codes.length && !d.notRead) next.push("Don't clear the codes yet. After a repair, clear them, drive a few days, then run this test again and compare the PDFs.");
+  next.push('Stop running the engine and get it repaired if the oil smells of petrol, the oil level rises, or the smoke is heavy and constant.');
+  const st = {};
+  for (const key of Object.keys(S.series)) { const a = vals(pick(key, run)); const s0 = stats(a.length ? a : vals(S.series[key])); if (s0) st[key] = s0; }
+  return {F, ranked, headline, summary, next, codes, stats: st};
+}
+
+/* ---------- Charts ---------- */
+const CHARTS = [
+  {keys: ['rpm'], title: 'Engine speed', u: 'rpm', band: [650, 800]},
+  {keys: ['ect', 'iat'], title: 'Coolant and intake air temperature', u: '°C', band: [80, 100]},
+  {keys: ['stft', 'ltft'], title: 'Fuel trims: short and long term', u: '%', band: [-10, 10], min: -25, max: 25},
+  {keys: ['o2'], title: 'Upstream O2 sensor (B1S1)', u: 'V', lines: [0.3, 0.6], min: 0, max: 1},
+  {keys: ['lambda', 'cmdlambda'], title: 'Lambda: measured and commanded (1.00 = ideal)', u: '', lines: [1], min: 0.85, max: 1.15},
+  {keys: ['map'], title: 'Intake manifold pressure', u: 'kPa', band: [25, 40]},
+  {keys: ['o2s2'], title: 'Downstream O2 sensor (B1S2)', u: 'V', min: 0, max: 1},
+  {keys: ['load', 'tps'], title: 'Engine load and throttle', u: '%'},
+  {keys: ['timing'], title: 'Ignition timing advance', u: '°'},
+  {keys: ['volt'], title: 'Battery voltage', u: 'V', band: [13.5, 14.8]},
+  {keys: ['speed'], title: 'Vehicle speed', u: 'km/h'},
+];
+let probe = null;
+function themeColors() {
+  if (!probe) { probe = document.createElement('div'); probe.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden;visibility:hidden'; document.body.appendChild(probe); }
+  const get = v => { probe.style.color = 'var(' + v + ')'; return getComputedStyle(probe).color; };
+  return {bg: get('--bg'), ink: get('--ink'), grey: get('--grey'), line: get('--line')};
+}
+const chartDefs = () => CHARTS.filter(c => c.keys.some(k => S.series[k] && S.series[k].length && (k !== 'speed' || S.series[k].some(p => p[1] >= 1))));
+function niceStep(r) { const p = Math.pow(10, Math.floor(Math.log10(r))), n = r / p; return (n < 1.5 ? 1 : n < 3 ? 2 : n < 7 ? 5 : 10) * p; }
+function drawChart(cv, def, S, opt = {}) {
+  const dpr = opt.dpr || window.devicePixelRatio || 1, W = opt.w || cv.clientWidth || 600, H = opt.h || cv.clientHeight || 220;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const col = opt.print ? {bg: '#ffffff', ink: '#111111', grey: '#777777', line: '#e2e2e2', band: 'rgba(0,0,0,0.07)'} : Object.assign(themeColors(), {band: 'rgba(128,128,128,0.16)'});
+  c.fillStyle = col.bg; c.fillRect(0, 0, W, H);
+  const font = (w, s) => w + ' ' + s + 'px Archivo, Helvetica, Arial, sans-serif';
+  const series = def.keys.filter(k => S.series[k] && S.series[k].length).map(k => ({k, d: S.series[k]}));
+  const pad = {l: 46, r: def.dual ? 40 : 12, t: def.dual ? 26 : 40, b: 22};
+  c.fillStyle = col.ink; c.font = font(600, 13); c.textBaseline = 'alphabetic'; c.fillText(def.title, 2, 15);
+  if (!series.length) { c.fillStyle = col.grey; c.font = font(400, 13); c.fillText('No data yet', pad.l, H / 2); return; }
+  const tMax = Math.max(S.tEnd || 0, ...series.map(s => s.d[s.d.length - 1][0]));
+  const t0 = opt.t0 != null ? opt.t0 : 0, t1 = Math.max(t0 + 1, opt.t1 != null ? opt.t1 : tMax);
+  const range = sd => {
+    let mn = Infinity, mx = -Infinity;
+    for (const s of sd) for (const [t, v] of s.d) { if (t < t0 || t > t1) continue; if (v < mn) mn = v; if (v > mx) mx = v; }
+    if (!isFinite(mn)) { mn = 0; mx = 1; }
+    if (def.band) { mn = Math.min(mn, def.band[0]); mx = Math.max(mx, def.band[1]); }
+    if (def.min != null) mn = Math.min(mn, def.min); if (def.max != null) mx = Math.max(mx, def.max);
+    const pv = (mx - mn) * 0.06 || 1; return [mn - (def.min != null && mn === def.min ? 0 : pv), mx + (def.max != null && mx === def.max ? 0 : pv)];
+  };
+  const main = def.dual ? [series[0]] : series, [lo, hi] = range(main);
+  const X = t => pad.l + (t - t0) / (t1 - t0) * (W - pad.l - pad.r), Y = (v, a = lo, b = hi) => pad.t + (1 - (v - a) / (b - a)) * (H - pad.t - pad.b);
+  const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
+  if (S.series.fuelsys && S.series.rpm) {
+    c.fillStyle = 'rgba(228,0,43,0.09)'; const fs = S.series.fuelsys; let segStart = null;
+    for (let i = 0; i <= fs.length; i++) {
+      const open = i < fs.length && !isClosed(fs[i][1]) && fs[i][1] !== 0 && (valAt('rpm', fs[i][0]) || 0) > 400;
+      if (open && segStart == null) segStart = fs[i][0];
+      if ((!open || i === fs.length) && segStart != null) { const e = i < fs.length ? fs[i][0] : tMax; const a = Math.max(t0, segStart), b = Math.min(t1, e); if (b > a) c.fillRect(X(a), pad.t, X(b) - X(a), ph); segStart = null; }
+    }
+  }
+  if (def.band) { c.fillStyle = col.band; const y1 = Y(Math.min(hi, def.band[1])), y2 = Y(Math.max(lo, def.band[0])); c.fillRect(pad.l, y1, pw, y2 - y1); }
+  c.strokeStyle = col.line; c.lineWidth = 1; c.fillStyle = col.grey; c.font = font(400, 11); c.textAlign = 'right'; c.textBaseline = 'middle';
+  const st = niceStep((hi - lo) / 4);
+  for (let v = Math.ceil(lo / st) * st; v <= hi + 1e-9; v += st) { const y = Math.round(Y(v)) + .5; c.beginPath(); c.moveTo(pad.l, y); c.lineTo(W - pad.r, y); c.stroke(); c.fillText((Math.abs(v) < 1e-9 ? 0 : +v.toFixed(st < 0.1 ? 2 : st < 1 ? 1 : 0)) + (def.u && def.u !== '°C' ? '' : ''), pad.l - 6, y); }
+  c.textAlign = 'center'; c.textBaseline = 'top';
+  const ref = S.engineStart != null && opt.t0 == null ? S.engineStart : 0, xs = niceStep((t1 - t0) / (W < 420 ? 3 : 6));
+  for (let t = Math.ceil((t0 - ref) / xs) * xs; t + ref <= t1; t += xs) { const x = X(t + ref); if (x < pad.l - 1) continue; c.fillText((t < 0 ? '-' : '') + mmss(Math.abs(t)), x, H - pad.b + 5); }
+  (def.lines || []).forEach(v => { if (v < lo || v > hi) return; c.setLineDash([4, 4]); c.strokeStyle = col.grey; c.beginPath(); c.moveTo(pad.l, Y(v)); c.lineTo(W - pad.r, Y(v)); c.stroke(); c.setLineDash([]); });
+  if (S.engineStart != null && S.engineStart > t0 && S.engineStart < t1) { c.setLineDash([3, 3]); c.strokeStyle = col.ink; c.beginPath(); c.moveTo(X(S.engineStart), pad.t); c.lineTo(X(S.engineStart), pad.t + ph); c.stroke(); c.setLineDash([]); }
+  const colors = [col.ink, '#e4002b', col.grey];
+  series.forEach((s, i) => {
+    let a = lo, b = hi;
+    if (def.dual && i > 0) { a = 0; b = 1; }
+    c.strokeStyle = colors[i % 3]; c.lineWidth = opt.print ? 1.4 : 1.6; c.beginPath(); let first = true;
+    for (const [t, v] of s.d) { if (t < t0 || t > t1) continue; const x = X(t), y = Y(Math.max(a, Math.min(b, v)), a, b); if (first) { c.moveTo(x, y); first = false; } else c.lineTo(x, y); }
+    c.stroke();
+  });
+  if (def.dual && series[1]) { c.fillStyle = '#e4002b'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.font = font(400, 11); [0, 0.5, 1].forEach(v => c.fillText(v.toFixed(1) + 'V', W - pad.r + 5, Y(v, 0, 1))); }
+  if (!def.dual) {
+    c.textAlign = 'left'; c.textBaseline = 'alphabetic'; c.font = font(400, 11.5); let x = 2;
+    series.forEach((s, i) => { const lbl = KEYDEF[s.k].n.replace(/ B1$| \(.*\)$/, '') + (def.u ? ' (' + def.u + ')' : ''); c.fillStyle = colors[i % 3]; c.fillRect(x, 26, 12, 3); c.fillStyle = col.grey; c.fillText(lbl, x + 16, 31); x += c.measureText(lbl).width + 32; });
+  }
+}
+
+/* ---------- Results on the page ---------- */
+const ST = {ok: 'OK', warn: 'Watch', bad: 'Problem', info: 'Info', na: 'N/A'};
+let chartRO = null;
+function renderResults() {
+  const A = S.analysis, m = S.meta;
+  $('#verdict').innerHTML = '<p class="kick">' + (m.demo ? 'Demo data from a simulated car, not your Materia' : esc(m.vehicle) + ' · ' + m.date.toLocaleString()) + '</p><h2>' + esc(A.headline) + '</h2><p>' + esc(A.summary) + '</p>';
+  $('#suspects').innerHTML = A.ranked.map((r, i) => '<div class="sus' + (i === 0 && r.s >= 2 ? ' top' : '') + '"><div class="sus-h"><b>' + esc(r.name) + '</b><span>' + r.label + '</span></div><div class="meter"><i style="width:' + r.pct + '%"></i></div>' +
+    (r.f.length || r.a.length ? '<ul>' + r.f.map(x => '<li>' + esc(x) + '</li>').join('') + r.a.map(x => '<li class="a">Against: ' + esc(x) + '</li>').join('') + '</ul>' : '') + (r.s >= 2 ? '<p><b>How to confirm:</b> ' + esc(r.fix) + '</p>' : '') + '</div>').join('');
+  const d = S.dtc || {stored: [], pending: [], perm: [], manual: []}, rows = [];
+  const push = (arr, type) => arr.forEach(c => rows.push([c, type, dtcText(c)]));
+  push(d.stored, 'Stored'); push(d.pending, 'Pending'); push(d.perm, 'Permanent'); push((d.manual || []).filter(c => ![...d.stored, ...d.pending, ...d.perm].includes(c)), 'Entered by you');
+  $('#codes').innerHTML = rows.length ? '<table class="stack"><thead><tr><th>Code</th><th>Type</th><th>Meaning</th></tr></thead><tbody>' + rows.map(r => '<tr><td><b>' + esc(r[0]) + '</b></td><td>' + r[1] + '</td><td>' + esc(r[2]) + '</td></tr>').join('') + '</tbody></table>' : '<p>' + (d.notRead ? 'Not read from an imported log.' : 'No fault codes stored.') + '</p>';
+  $('#findings tbody').innerHTML = A.F.map(f => '<tr><td><span class="st ' + f.status + '">' + ST[f.status] + '</span></td><td><b>' + esc(f.title) + '</b></td><td>' + esc(f.result) + '</td><td>' + esc(f.meaning) + '</td></tr>').join('');
+  const defs = chartDefs();
+  $('#charts').innerHTML = defs.map((c, i) => '<div class="fig"><canvas data-i="' + i + '" role="img" aria-label="' + esc(c.title) + '"></canvas></div>').join('') || '<p>No live data recorded.</p>';
+  const draw = () => document.querySelectorAll('#charts canvas').forEach(cv => drawChart(cv, defs[+cv.dataset.i], S));
+  if (chartRO) chartRO.disconnect(); chartRO = new ResizeObserver(draw); chartRO.observe($('#charts'));
+  $('#next').innerHTML = A.next.map(n => '<li>' + esc(n) + '</li>').join('');
+  $('#dlMsg').textContent = '';
+}
+function summaryText() {
+  const A = S.analysis, m = S.meta, L = [];
+  L.push('OBD diagnostic summary: ' + m.vehicle + (m.demo ? ' (DEMO DATA)' : ''), m.date.toLocaleString() + ' | ' + m.adapter + ' | ' + (m.protocol || ''), '');
+  L.push('Verdict: ' + A.headline, A.summary, '', 'Codes: ' + (A.codes.join(', ') || 'none'), '', 'Ranked causes:');
+  A.ranked.forEach((r, i) => L.push((i + 1) + '. ' + r.short + ' (' + r.label + ', score ' + r.s + ')' + (r.f.length ? ': ' + r.f.join('; ') : '')));
+  L.push('', 'Checks:'); A.F.forEach(f => L.push('[' + ST[f.status] + '] ' + f.title + ': ' + f.result));
+  L.push('', 'Live data (engine running): min / avg / max');
+  for (const k in A.stats) { if (k === 'fuelsys') continue; const s = A.stats[k], dd = KEYDEF[k].d; L.push(KEYDEF[k].n + ': ' + fmt(s.min, dd) + ' / ' + fmt(s.mean, dd) + ' / ' + fmt(s.max, dd) + ' ' + KEYDEF[k].u); }
+  return L.join('\n');
+}
+function toCSV() {
+  const L = ['time_s,parameter,value,unit'];
+  const all = []; for (const k in S.series) for (const [t, v] of S.series[k]) all.push([t, k, v]);
+  all.sort((a, b) => a[0] - b[0]).forEach(([t, k, v]) => L.push(t.toFixed(2) + ',"' + KEYDEF[k].n + '",' + (+v.toFixed(4)) + ',' + KEYDEF[k].u));
+  return L.join('\n');
+}
+
+/* ---------- PDF report ---------- */
+function makePDF() {
+  const {jsPDF} = window.jspdf, doc = new jsPDF({unit: 'mm', format: 'a4', compress: true});
+  const A = S.analysis, m = S.meta, PW = 210, PH = 297, M = 14, CW = PW - 2 * M; let y = M;
+  const T = s => String(s == null ? '' : s).replace(/[–—]/g, '-').replace(/λ/g, 'lambda ').replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/→/g, '->').replace(/≥/g, '>=').replace(/≤/g, '<=').replace(/…/g, '...').replace(/×/g, 'x').replace(/[^\x00-\xFF]/g, '');
+  const lh = fs => fs * 0.3528 * 1.32;
+  const COL = {ok: [17, 17, 17], warn: [176, 98, 0], bad: [228, 0, 43], info: [110, 110, 110], na: [150, 150, 150]};
+  const newPage = () => { doc.addPage(); y = M; };
+  const need = h => { if (y + h > PH - 16) newPage(); };
+  const font = (sz, bold, color = [17, 17, 17]) => { doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(sz); doc.setTextColor(...color); };
+  const text = (s, o = {}) => { const sz = o.size || 9.5; font(sz, o.bold, o.color); const x = o.x || M, w = o.w || CW; for (const ln of doc.splitTextToSize(T(s), w)) { need(lh(sz)); doc.text(ln, x, y, {baseline: 'top'}); y += lh(sz); } y += o.gap != null ? o.gap : 1.2; };
+  const head = s => { need(16); y += 3; doc.setDrawColor(17); doc.setLineWidth(0.7); doc.line(M, y, PW - M, y); y += 2.6; text(s, {size: 13, bold: true, gap: 2}); };
+  const table = (cols, rows, o = {}) => {
+    const sz = o.size || 8.3, pad = 1.4;
+    const drawHead = () => { font(sz - 0.5, true, [100, 100, 100]); let x = M; cols.forEach(c => { doc.text(T(c.h), x, y, {baseline: 'top'}); x += c.w; }); y += lh(sz) + 1; doc.setDrawColor(17); doc.setLineWidth(0.4); doc.line(M, y, M + CW, y); y += 1; };
+    need(lh(sz) * 3 + 4); drawHead();
+    for (const r of rows) {
+      const cells = r.map((v, i) => { const cv = typeof v === 'object' && v ? v : {t: v}; font(sz, cv.bold); return Object.assign(cv, {lines: doc.splitTextToSize(T(cv.t), cols[i].w - 2)}); });
+      const hgt = Math.max(...cells.map(c => c.lines.length)) * lh(sz) + pad * 2;
+      if (y + hgt > PH - 16) { newPage(); drawHead(); }
+      let x = M;
+      cells.forEach((c, i) => {
+        font(sz, c.bold, c.color || [17, 17, 17]);
+        if (c.pill) { doc.setFillColor(...c.color); doc.rect(x, y + pad - 0.4, doc.getTextWidth(c.lines[0]) + 3, lh(sz) + 0.4, 'F'); doc.setTextColor(255, 255, 255); doc.text(c.lines[0], x + 1.5, y + pad, {baseline: 'top'}); }
+        else c.lines.forEach((ln, j) => doc.text(ln, cols[i].align === 'right' ? x + cols[i].w - 2 : x, y + pad + j * lh(sz), {baseline: 'top', align: cols[i].align === 'right' ? 'right' : 'left'}));
+        x += cols[i].w;
+      });
+      y += hgt; doc.setDrawColor(220); doc.setLineWidth(0.2); doc.line(M, y, M + CW, y);
+    }
+    y += 3;
+  };
+  /* header */
+  doc.setFillColor(17, 17, 17); doc.rect(0, 0, PW, 30, 'F');
+  font(19, true, [255, 255, 255]); doc.text('Engine diagnostic report', M, 9, {baseline: 'top'});
+  font(10, false, [220, 220, 220]); doc.text(T(m.vehicle + '  |  ' + m.date.toLocaleString()), M, 19, {baseline: 'top'});
+  y = 36;
+  if (m.demo) { doc.setFillColor(228, 0, 43); doc.rect(M, y, CW, 9, 'F'); font(10, true, [255, 255, 255]); doc.text('DEMO DATA: simulated car, not a real recording', M + 3, y + 2.4, {baseline: 'top'}); y += 13; }
+  const info = [['Adapter', m.adapter + (m.elm ? ' (' + m.elm + ')' : '')], ['Protocol', m.protocol || '-'], ['Engine running time recorded', S.engineStart != null ? mmss(Math.max(0, S.tEnd - S.engineStart)) : 'none'],
+    ['Engine before test', {cold: 'Cold (parked 6+ h)', warm: 'Warm (driven recently)', unknown: 'Not sure'}[m.engineState]], ['Outside temperature', m.ambient != null ? m.ambient + ' °C' : 'not entered'],
+    ['Symptoms reported', m.symptoms.join('; ') || 'none'], ...(m.notes ? [['Notes', m.notes]] : [])];
+  info.forEach(([a, b]) => { font(8.5, true, [100, 100, 100]); doc.text(T(a), M, y, {baseline: 'top'}); const ln = doc.splitTextToSize(T(b), CW - 52); font(9, false); need(ln.length * lh(9)); doc.text(ln, M + 52, y, {baseline: 'top'}); y += ln.length * lh(9) + 0.8; });
+  y += 3;
+  /* verdict */
+  font(16, true); const hl = doc.splitTextToSize(T(A.headline), CW - 10); font(9.5, false); const sl = doc.splitTextToSize(T(A.summary), CW - 10);
+  const vh = hl.length * lh(16) + sl.length * lh(9.5) + 10; need(vh);
+  doc.setDrawColor(17); doc.setLineWidth(0.8); doc.rect(M, y, CW, vh); doc.setFillColor(228, 0, 43); doc.rect(M, y, 2.2, vh, 'F');
+  let yy = y + 4; font(16, true); doc.text(hl, M + 6, yy, {baseline: 'top'}); yy += hl.length * lh(16) + 1.5; font(9.5, false, [50, 50, 50]); doc.text(sl, M + 6, yy, {baseline: 'top'}); y += vh + 4;
+  /* suspects */
+  head('Most likely causes, ranked by the evidence');
+  A.ranked.forEach((r, i) => {
+    need(14);
+    font(10, true); doc.text(T((i + 1) + '. ' + r.name), M, y, {baseline: 'top'});
+    font(8.5, false, [100, 100, 100]); doc.text(T(r.label), PW - M, y, {baseline: 'top', align: 'right'}); y += lh(10) + 0.8;
+    doc.setFillColor(238, 238, 238); doc.rect(M, y, CW, 1.8, 'F'); doc.setFillColor(...(i === 0 && r.s >= 2 ? [228, 0, 43] : [17, 17, 17])); doc.rect(M, y, CW * r.pct / 100, 1.8, 'F'); y += 3.6;
+    r.f.forEach(f => text('+ ' + f, {size: 8.8, x: M + 3, w: CW - 3, gap: 0.3}));
+    r.a.forEach(f => text('- Against: ' + f, {size: 8.8, x: M + 3, w: CW - 3, gap: 0.3, color: [110, 110, 110]}));
+    if (r.s >= 2) text('How to confirm: ' + r.fix, {size: 8.8, x: M + 3, w: CW - 3, gap: 0.3, color: [40, 40, 40]});
+    y += 2.4;
+  });
+  /* codes */
+  head('Fault codes');
+  const d = S.dtc || {stored: [], pending: [], perm: [], manual: []}, crow = [];
+  const pc = (arr, type) => arr.forEach(c => crow.push([{t: c, bold: true}, type, dtcText(c)]));
+  pc(d.stored, 'Stored'); pc(d.pending, 'Pending'); pc(d.perm, 'Permanent'); pc((d.manual || []).filter(c => ![...d.stored, ...d.pending, ...d.perm].includes(c)), 'Entered by you');
+  if (crow.length) table([{h: 'Code', w: 22}, {h: 'Type', w: 28}, {h: 'Meaning', w: CW - 50}], crow, {size: 9});
+  else text(d.notRead ? 'Not read: this report was made from an imported log.' : 'No stored, pending or permanent codes.', {size: 9.5});
+  /* findings */
+  head('Every check');
+  table([{h: 'Status', w: 19}, {h: 'Check', w: 38}, {h: 'Result', w: 52}, {h: 'What it means', w: CW - 109}],
+    A.F.map(f => [{t: ST[f.status].toUpperCase(), bold: true, color: COL[f.status], pill: f.status === 'bad'}, {t: f.title, bold: true}, f.result, f.meaning]));
+  /* charts */
+  const defs = chartDefs();
+  if (defs.length) {
+    need(70); head('Graphs');
+    text('Grey band: normal range. Pink shading: open loop (ECU ignoring the O2 sensor). Dashed vertical line: engine start. Time axis in minutes:seconds from engine start.', {size: 8.5, color: [100, 100, 100], gap: 2});
+    const cv = document.createElement('canvas'), ih = CW * 0.29;
+    defs.forEach(def => { drawChart(cv, def, S, {w: 1000, h: 290, dpr: 2, print: true}); need(ih + 3); doc.addImage(cv.toDataURL('image/png'), 'PNG', M, y, CW, ih, undefined, 'FAST'); y += ih + 3; });
+  }
+  /* stats */
+  head('Live data while the engine was running');
+  table([{h: 'Value', w: 62}, {h: 'Unit', w: 16}, {h: 'Samples', w: 20, align: 'right'}, {h: 'Min', w: 21, align: 'right'}, {h: 'Average', w: 22, align: 'right'}, {h: 'Max', w: 21, align: 'right'}, {h: 'Spread (sd)', w: CW - 162, align: 'right'}],
+    Object.keys(A.stats).filter(k => k !== 'fuelsys').map(k => { const s = A.stats[k], dd = KEYDEF[k].d; return [KEYDEF[k].n, KEYDEF[k].u, String(s.n), fmt(s.min, dd), fmt(s.mean, dd), fmt(s.max, dd), fmt(s.sd, dd + 1)]; }));
+  if (S.koeo) { const k = S.koeo; text('Key-on, engine off: coolant ' + fmt(k.ect, 0) + ' °C, intake air ' + fmt(k.iat, 0) + ' °C, MAP ' + fmt(k.map, 0) + ' kPa' + (k.baro != null ? ', barometric ' + fmt(k.baro, 0) + ' kPa' : '') + ', throttle ' + fmt(k.tps, 1) + ' %, battery ' + fmt(k.volt, 1) + ' V.', {size: 9}); }
+  if (S.monitors) text('Readiness self-tests: ' + S.monitors.list.map(l => l.n + (l.done ? ' complete' : ' INCOMPLETE')).join(', ') + '.', {size: 9});
+  /* next steps */
+  head('What to check next');
+  A.next.forEach((n, i) => text((i + 1) + '. ' + n, {size: 9.5, gap: 1.6}));
+  y += 2;
+  text('Reference ranges are typical values for a small petrol engine, not factory specifications for this car. OBD data narrows down a fault; it cannot prove a part is faulty, and it cannot see fuel pressure, spark-plug condition or a blocked air filter.', {size: 8.3, color: [110, 110, 110]});
+  const n = doc.internal.getNumberOfPages();
+  for (let i = 1; i <= n; i++) { doc.setPage(i); font(7.5, false, [130, 130, 130]); doc.text(T(m.vehicle + (m.demo ? ' | DEMO DATA' : '') + ' | Engine diagnostic recorder'), M, PH - 9); doc.text('Page ' + i + ' of ' + n, PW - M, PH - 9, {align: 'right'}); }
+  return doc.output('blob');
+}
+
+/* ---------- Downloads ---------- */
+let DL = null, dlTried = false;
+async function getDL() { if (DL || dlTried) return DL; dlTried = true; try { if (window.claude && typeof window.claude.use === 'function') DL = await window.claude.use('downloads'); } catch (e) { DL = null; } return DL; }
+setTimeout(getDL, 0);
+async function saveFile(name, blob) {
+  const msg = $('#dlMsg'), dl = await getDL();
+  if (dl) {
+    try { await dl.save({filename: name, data: blob}); msg.textContent = 'Saved ' + name + '.'; return; }
+    catch (e) {
+      const c = e && e.code;
+      if (c === 'declined') { msg.textContent = 'Download cancelled.'; return; }
+      if (c === 'rate_limited') { msg.textContent = 'A save prompt is already open. Try again in a moment.'; return; }
+      if (c === 'host_unavailable') { msg.textContent = 'This app cannot save files. Open the page in Chrome to download.'; return; }
+    }
+  }
+  const url = URL.createObjectURL(blob), a = document.createElement('a');
+  a.href = url; a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 5000);
+  msg.textContent = 'Downloading ' + name + '…';
+}
+const stamp = () => { const d = S.meta.date, p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + '_' + p(d.getHours()) + p(d.getMinutes()); };
+
+/* ---------- Wiring ---------- */
+$('#bConnect').addEventListener('click', () => runSession('ble'));
+$('#bDemo').addEventListener('click', () => runSession('demo'));
+$('#bStop').addEventListener('click', () => { stopFlag = true; ui.log('Stopping…'); });
+$('#fImport').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { importCSV(await f.text(), f.name); } catch (err) { ui.log(errText(err), 'bad'); ui.phase(errText(err)); }
+  e.target.value = '';
+});
+$('#bPdf').addEventListener('click', async () => {
+  if (!S || !S.analysis) return;
+  if (!window.jspdf) { $('#dlMsg').textContent = 'The PDF library did not load (no internet?). Reload the page and try again.'; return; }
+  $('#dlMsg').textContent = 'Building PDF…';
+  try { await saveFile('engine-report_' + stamp() + (S.meta.demo ? '_DEMO' : '') + '.pdf', makePDF()); } catch (err) { $('#dlMsg').textContent = 'PDF failed: ' + err.message; }
+});
+$('#bCsv').addEventListener('click', () => { if (S) saveFile('engine-data_' + stamp() + (S.meta.demo ? '_DEMO' : '') + '.csv', new Blob([toCSV()], {type: 'text/csv'})); });
+$('#bCopy').addEventListener('click', async () => {
+  if (!S) return;
+  try { await navigator.clipboard.writeText(summaryText()); $('#dlMsg').textContent = 'Summary copied. Paste it into a chat to discuss the results.'; }
+  catch (e) { $('#dlMsg').textContent = 'Copy was blocked here. Use the PDF instead.'; }
+});
+$('#cOil').addEventListener('change', e => { $('#oilWarn').hidden = !e.target.checked; if (e.target.checked) $('#iDur').value = '0'; });
+$('#iDur').addEventListener('change', () => { if (!running) $('#clock').textContent = mmss(+$('#iDur').value); });
+checkBt();
+const liveRO = new ResizeObserver(() => { if (S) updateLive(); else drawChart($('#liveCv'), {keys: ['rpm', 'o2'], title: 'Live: RPM (left scale) and O2 sensor (red, right scale)', dual: true}, {series: {}}, {}); });
+liveRO.observe($('#liveCv').parentElement);
+window.__obd = {get S() { return S; }, makePDF, toCSV, summaryText, importCSV};
+}
+</script>
+</body>
+</html>
