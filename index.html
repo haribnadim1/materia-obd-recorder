@@ -122,7 +122,14 @@ footer{font-size:13px;color:var(--grey)}
     <button id="bConnect">Connect adapter &amp; start</button>
     <button id="bStop" class="stop" hidden>Stop &amp; analyse now</button>
     <button id="bDemo" class="ghost">Try demo (no car)</button>
+    <button id="bReset" class="ghost">Reset ECU (clear codes &amp; relearn)</button>
     <label class="btn ghost" id="lImport">Import Car Scanner CSV<input type="file" id="fImport" accept=".csv,.txt,text/csv"></label>
+  </div>
+  <div class="note" id="resetBox" hidden>
+    <p><b>Reset the engine computer?</b> This clears all fault codes, the freeze frame and the self-test results, and on most Daihatsu/Toyota ECUs also wipes the learned fuel trim and idle values so they relearn from scratch.</p>
+    <p>Before you do it: <b>download your PDF first</b> (the codes are erased). Engine <b>off</b>, ignition <b>ON</b>, Car Scanner closed.</p>
+    <p>Afterwards: start the engine and let it idle <b>10 minutes with AC and lights off</b> so it relearns idle, then drive normally. If the real fault is still there (for example MAP stuck at 102 kPa), the codes and the big negative fuel trim will come back.</p>
+    <div class="actions"><button id="bResetGo" class="stop">Yes, clear and reset</button><button id="bResetNo" class="ghost">Cancel</button></div>
   </div>
   <ul class="log" id="log" aria-live="polite"></ul>
 </div></section>
@@ -385,7 +392,8 @@ class SimTransport {
     if (c === 'ATDP') return 'AUTO, ISO 15765-4 (CAN 11/500)';
     if (c === 'ATRV') return (on ? 14.1 + (Math.random() - .5) * .2 : 12.45).toFixed(1) + 'V';
     if (c.startsWith('AT')) return 'OK';
-    if (c === '03') return '43010135';
+    if (c === '04') { this.cleared = true; return '44'; }
+    if (c === '03') return this.cleared ? '4300' : '43010135';
     if (c === '07') return '4300';
     if (c === '0A') return '4A010135';
     if (c === '020200') return '4202000135';
@@ -540,7 +548,7 @@ const ui = {
   phase(t) { $('#phase').textContent = t; },
 };
 function setBusy(b) {
-  $('#bConnect').disabled = b || !btOK; $('#bDemo').disabled = b; $('#fImport').disabled = b;
+  $('#bConnect').disabled = b || !btOK; $('#bDemo').disabled = b; $('#bReset').disabled = b; $('#fImport').disabled = b;
   $('#bStop').hidden = !b;
 }
 const last = k => { const d = S && S.series[k]; return d && d.length ? d[d.length - 1][1] : null; };
@@ -1371,6 +1379,35 @@ const stamp = () => { const d = S.meta.date, p = n => String(n).padStart(2, '0')
 /* ---------- Wiring ---------- */
 $('#bConnect').addEventListener('click', () => runSession('ble'));
 $('#bDemo').addEventListener('click', () => runSession('demo'));
+$('#bReset').addEventListener('click', () => { $('#resetBox').hidden = false; $('#resetBox').scrollIntoView({block: 'center'}); });
+$('#bResetNo').addEventListener('click', () => { $('#resetBox').hidden = true; });
+$('#bResetGo').addEventListener('click', async () => {
+  $('#resetBox').hidden = true;
+  if (running) return;
+  const demo = !btOK; running = true; stopFlag = false; setBusy(true);
+  S = newSession(demo ? 'demo' : 'ble');
+  try {
+    clock = () => performance.now() / 1000;
+    if (demo) { transport = new SimTransport(() => clock()); ui.log('Bluetooth not available here: running the reset against the demo car', 'bad'); }
+    else { transport = new BleTransport(); ui.phase('Choose the adapter in the Bluetooth list…'); await transport.connect(m => ui.log(m)); }
+    elm = new ELM(transport);
+    await initElm();
+    const rb = await elm.pid01('0C'), rpm = rb && rb.length >= 2 ? PIDS['0C'].f(rb) : 0;
+    if (rpm > 300) throw new Error('The engine is running. Switch it off, turn the ignition ON again, then press Reset.');
+    const before = (await elm.dtcs('03')).codes;
+    const lb = S.sup.includes('07') ? await elm.pid01('07') : null;
+    ui.log('Before reset: codes ' + (before.join(', ') || 'none') + (lb ? ', long-term trim ' + fmt(PIDS['07'].f(lb), 1) + '%' : ''));
+    ui.phase('Sending reset command…');
+    const r = await elm.cmd('04', 8000);
+    if (!hexLines(r.lines).some(l => l.startsWith('44'))) throw new Error('The ECU did not accept the reset (' + (r.lines.join(' ') || 'no reply') + '). Engine off, ignition ON, then try again.');
+    await sleep(1500);
+    const after = (await elm.dtcs('03')).codes;
+    const la = S.sup.includes('07') ? await elm.pid01('07') : null;
+    ui.log('Reset accepted. Codes now: ' + (after.join(', ') || 'none') + (la ? ', long-term trim ' + fmt(PIDS['07'].f(la), 1) + '%' : ''), 'ok');
+    ui.phase(la && Math.abs(PIDS['07'].f(la)) > 5 ? 'Codes cleared, but this ECU kept its learned fuel trim. Disconnect the battery negative for 15 minutes to wipe it.' : 'Reset done. Start the engine and idle 10 minutes (AC off) to relearn.');
+  } catch (e) { const m = errText(e); ui.log(m, 'bad'); ui.phase(m); }
+  finally { running = false; setBusy(false); try { transport && transport.disconnect(); } catch (e) {} }
+});
 $('#bStop').addEventListener('click', () => { stopFlag = true; ui.log('Stopping…'); });
 $('#fImport').addEventListener('change', async e => {
   const f = e.target.files[0]; if (!f) return;
