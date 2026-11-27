@@ -161,6 +161,7 @@ footer{font-size:13px;color:var(--grey)}
     <li>Park outside, handbrake on, AC and lights off. Plug in the Vgate and switch the ignition <b>ON without starting</b>.</li>
     <li>Tap <b>Connect adapter</b>. Chrome shows a list; pick the adapter (often shown as <i>IOS-Vlink</i>, <i>V-LINK</i> or <i>Vgate</i>). Allow “Nearby devices” or Location if Android asks.</li>
     <li>The page reads codes and does a key-on check. When it says <b>Start the engine now</b>, start it and let it idle. Don't rev it if it smokes heavily.</li>
+    <li><b>For the best result, test twice:</b> once from cold (gives the key-on sensor checks), and once after a 15-minute drive with the engine fully warm (fuel trims and the O2 sensor only mean something when warm). Set “Engine before the test” to match.</li>
     <li>Keep this screen open for the whole recording. When it finishes, download the PDF and the data file.</li>
   </ol>
 </div></section>
@@ -918,7 +919,7 @@ function analyze(S) {
     } else {
       add('Fuel control', 'Fuel trims, warm idle', 'na', has('stft') ? 'Not enough warm closed-loop data' : 'Not reported', 'Fuel trims only mean something once the engine is warm and in closed loop. Run a longer test, or start with a warm engine.');
     }
-    if (lt && Math.abs(lt.mean) >= 15) { add('Fuel control', 'Learned (long-term) correction', 'bad', fmt(lt.mean, 1) + '%', lt.mean < 0 ? 'The ECU has learned to remove a lot of fuel over previous drives: the engine has been running rich for a while.' : 'The ECU has learned to add a lot of fuel over previous drives.'); ev(lt.mean < 0 ? 'fuel' : 'air', 2, 'Long-term trim has learned ' + fmt(lt.mean, 1) + '%'); }
+    if (lt && Math.abs(lt.mean) >= 15) { add('Fuel control', 'Learned (long-term) correction', 'bad', fmt(lt.mean, 1) + '%', lt.mean < 0 ? 'The ECU has learned to remove a lot of fuel over previous drives: the engine has been running rich for a while.' + (lt.mean <= -25 ? ' A value this large is at or past the limit most ECUs allow, so the ECU can no longer fully correct the mixture.' : '') : 'The ECU has learned to add a lot of fuel over previous drives.'); ev(lt.mean < 0 ? 'fuel' : 'air', 2, 'Long-term trim has learned ' + fmt(lt.mean, 1) + '%'); }
     /* upstream O2 */
     const o2set = (() => { const a = pick('o2', t => run(t) && warm(t) && closed(t)); return a.length >= 15 ? {a, ctx: 'warm, closed loop'} : {a: pick('o2', t => run(t) && t - es > 90), ctx: 'after the first 90 s'}; })();
     if (has('o2') && o2set.a.length >= 10) {
@@ -927,13 +928,15 @@ function analyze(S) {
       const mins = Math.max(0.2, (o2set.a[o2set.a.length - 1][0] - o2set.a[0][0]) / 60), cpm = cross / mins;
       const res = 'Avg ' + fmt(s.mean, 2) + ' V, range ' + fmt(s.min, 2) + ' to ' + fmt(s.max, 2) + ' V, about ' + fmt(cpm, 0) + ' switches/min (' + o2set.ctx + ')';
       let st, mean;
-      if (s.max - s.min < 0.15 && s.mean > 0.3 && s.mean < 0.6) { st = 'bad'; mean = 'Flat near 0.45 V: the sensor is not producing a signal. A cold or dead sensor (often a failed heater) looks exactly like this, and the ECU cannot trim the mixture.'; ev('o2', 4, 'Upstream O2 signal flat at about ' + fmt(s.mean, 2) + ' V'); }
-      else if (hi > 0.8) { st = 'bad'; mean = 'Reading rich almost all the time. Either the engine really is rich, or the sensor is stuck high.'; if (lt && lt.mean <= -8 || tr.length && tr.reduce((a, p) => a + p.s + p.l, 0) / tr.length <= -10) ev('fuel', 2, 'O2 sensor sees rich exhaust even though the ECU is removing fuel'); else ev('o2', 2, 'O2 sensor stuck high without matching fuel correction'); }
-      else if (lo > 0.8) { st = 'bad'; mean = 'Reading lean almost all the time. With black smoke this points to a sensor reading falsely lean, an exhaust leak before the sensor, or a misfire, and the ECU responds by adding fuel.'; ev('o2', smoke ? 3 : 2, 'O2 sensor stuck low (lean)'); if (smoke) ev('ign', 1, 'Lean O2 reading with black smoke can come from misfires'); }
-      else if (lo < 0.05 && s.mean > 0.55) { st = 'warn'; mean = 'It moves, but rarely drops below 0.3 V, so the exhaust stays on the rich side (or the sensor reads high). A healthy sensor swings right down to about 0.1 V.'; if (tr.length && tr.reduce((a, p) => a + p.s + p.l, 0) / tr.length <= -10) ev('fuel', 1, 'O2 sensor stays on the rich side even while the ECU removes fuel'); else ev('o2', 2, 'O2 signal biased high without matching fuel correction'); }
-      else if (hi < 0.05 && s.mean < 0.35) { st = 'warn'; mean = 'It moves, but rarely rises above 0.6 V, so it reads lean most of the time. With black smoke, suspect a sensor reading low or an exhaust leak before it.'; ev('o2', smoke ? 2 : 1, 'O2 signal biased low (lean)'); }
-      else if (cpm < 4) { st = 'warn'; mean = 'Moving, but slowly. A lazy sensor makes the ECU over-correct, which can cause rich running and a hunting idle. (The adapter samples a few times a second, so real switching is faster than shown.)'; ev('o2', 2, 'Upstream O2 sensor switching slowly'); }
-      else { st = 'ok'; mean = 'Switching between rich and lean as it should.'; ev('o2', -3, 'Upstream O2 sensor switching normally'); }
+      const prov = o2set.ctx !== 'warm, closed loop', evO = (k2, w, t2) => ev(k2, prov ? Math.round(w / 2) : w, t2 + (prov ? ' (engine not yet warm, provisional)' : ''));
+      if (s.max - s.min < 0.15 && s.mean > 0.3 && s.mean < 0.6) { st = 'bad'; mean = 'Flat near 0.45 V: the sensor is not producing a signal. A cold or dead sensor (often a failed heater) looks exactly like this, and the ECU cannot trim the mixture.'; evO('o2', 4, 'Upstream O2 signal flat at about ' + fmt(s.mean, 2) + ' V'); }
+      else if (hi > 0.8) { st = 'bad'; mean = 'Reading rich almost all the time. Either the engine really is rich, or the sensor is stuck high.'; if (lt && lt.mean <= -8 || tr.length && tr.reduce((a, p) => a + p.s + p.l, 0) / tr.length <= -10) evO('fuel', 2, 'O2 sensor sees rich exhaust even though the ECU is removing fuel'); else evO('o2', 2, 'O2 sensor stuck high without matching fuel correction'); }
+      else if (lo > 0.8) { st = 'bad'; mean = 'Reading lean almost all the time. With black smoke this points to a sensor reading falsely lean, an exhaust leak before the sensor, or a misfire, and the ECU responds by adding fuel.'; evO('o2', smoke ? 3 : 2, 'O2 sensor stuck low (lean)'); if (smoke) evO('ign', 1, 'Lean O2 reading with black smoke can come from misfires'); }
+      else if (lo < 0.05 && s.mean > 0.55) { st = 'warn'; mean = 'It moves, but rarely drops below 0.3 V, so the exhaust stays on the rich side (or the sensor reads high). A healthy sensor swings right down to about 0.1 V.'; if (tr.length && tr.reduce((a, p) => a + p.s + p.l, 0) / tr.length <= -10) evO('fuel', 1, 'O2 sensor stays on the rich side even while the ECU removes fuel'); else evO('o2', 2, 'O2 signal biased high without matching fuel correction'); }
+      else if (hi < 0.05 && s.mean < 0.35) { st = 'warn'; mean = 'It moves, but rarely rises above 0.6 V, so it reads lean most of the time. With black smoke, suspect a sensor reading low or an exhaust leak before it.'; evO('o2', smoke ? 2 : 1, 'O2 signal biased low (lean)'); }
+      else if (cpm < 4) { st = 'warn'; mean = 'Moving, but slowly. A lazy sensor makes the ECU over-correct, which can cause rich running and a hunting idle. (The adapter samples a few times a second, so real switching is faster than shown.)'; evO('o2', 2, 'Upstream O2 sensor switching slowly'); }
+      else { st = 'ok'; mean = 'Switching between rich and lean as it should.'; evO('o2', -3, 'Upstream O2 sensor switching normally'); }
+      if (prov) { if (st === 'bad') st = 'warn'; mean = 'Engine not warm or not in closed loop yet, so treat this as provisional: a cold sensor (especially with a heater fault like P0135) reads low or flat. ' + mean; }
       add('O2 sensors', 'Upstream O2 sensor (B1S1)', st, res, mean);
       const s2 = stats(vals(pick('o2s2', t => run(t) && t - es > 90)));
       if (s2) {
@@ -960,8 +963,12 @@ function analyze(S) {
       for (let i = 1; i < dr.length; i++) if (dr[i - 1][1] - dr[i][1] > 160 && dr[i][0] - dr[i - 1][0] < 1.6) dips++;
       if (dips >= 3 && st !== 'bad') { add('Idle', 'Sudden RPM drops', 'warn', dips + ' sharp drops', 'Quick stumbles at idle can be misfires.'); ev('ign', 1, dips + ' sudden RPM drops at idle'); }
     }
-    const mr = stats(vals(pick('map', t => idle(t) && warm(t) && t - es > 30))) || stats(vals(pick('map', t => idle(t) && t - es > 60)));
-    if (mr) {
+    const mr = stats(vals(pick('map', t => idle(t) && warm(t) && t - es > 30))) || stats(vals(pick('map', t => idle(t) && t - es > 5)));
+    if (mr && mr.mean >= 85) {
+      add('Idle', 'Manifold pressure at idle', 'bad', fmt(mr.mean, 0) + ' kPa while the engine runs', 'This is outside air pressure: the MAP sensor is not seeing any vacuum. Likely a disconnected, cracked or blocked MAP hose or port, or a failed sensor. This engine works out its fuel from MAP, so the ECU thinks it is at full load and injects far too much fuel: a classic cause of black smoke and very high consumption.');
+      ev('map', 5, 'MAP reads ' + fmt(mr.mean, 0) + ' kPa (atmospheric) with the engine idling');
+      if (lt && lt.mean <= -15) ev('map', 2, 'Long-term trim ' + fmt(lt.mean, 1) + '%: the ECU keeps pulling fuel back, which matches a falsely high MAP reading');
+    } else if (mr) {
       const st = mr.mean > 50 ? 'bad' : mr.mean > 42 ? 'warn' : 'ok';
       add('Idle', 'Manifold pressure at idle', st, fmt(mr.mean, 0) + ' kPa (±' + fmt(mr.sd, 1) + ')', st === 'ok' ? 'Healthy vacuum: about 25 to 40 kPa absolute is normal at idle near sea level. (Workshop books sometimes quote vacuum instead, about 65 to 73 kPa below atmosphere, which is the same thing.)' : 'High pressure means weak vacuum: an air leak, retarded timing, misfire, or a MAP sensor reading high. This engine meters fuel from MAP, so a high reading means more fuel.');
       if (st !== 'ok') { ev('map', 2, 'Idle MAP high at ' + fmt(mr.mean, 0) + ' kPa'); ev('air', 1, 'Weak idle vacuum'); }
