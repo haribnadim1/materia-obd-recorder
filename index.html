@@ -118,7 +118,7 @@ footer{font-size:13px;color:var(--grey)}
     <div id="d-mapBox"><b id="d-map">–</b><span>Manifold kPa (25–40 at idle is good)</span></div>
     <div><b id="d-fuel">0.00</b><span>Fuel used L</span></div>
   </div>
-  <div class="actions"><button id="bDrive">Connect &amp; drive</button><button id="bDriveStop" class="stop" hidden>Stop &amp; show report</button></div>
+  <div class="actions"><button id="bDrive">Connect &amp; drive</button><button id="bDriveStop" class="stop" hidden>Stop &amp; show report</button><button id="bTripReset" class="ghost">Reset trip</button></div>
   <p class="cnote">Fuel figures are estimated from RPM, manifold pressure, air temperature and fuel trims (this car has no fuel-flow sensor), so expect roughly ±15%. They are only right once the MAP sensor reads properly. Scroll down for the full diagnostic test.</p>
 </div></section>
 <header class="band top"><div class="wrap">
@@ -1460,6 +1460,10 @@ $('#bResetGo').addEventListener('click', async () => {
 });
 $('#bStop').addEventListener('click', () => { stopFlag = true; ui.log('Stopping…'); });
 $('#bDrive').addEventListener('click', () => runSession('drive'));
+$('#bTripReset').addEventListener('click', () => {
+  if (S && S.econ) { const e = S.econ; ui.log('Trip reset (was ' + fmt(e.dist, 1) + ' km, ' + fmt(e.fuel, 2) + ' L' + (e.dist > 0.2 ? ', ' + fmt(e.dist / e.fuel, 1) + ' km/L' : '') + ')', 'ok'); (S.trips = S.trips || []).push({dist: e.dist, fuel: e.fuel}); e.dist = 0; e.fuel = 0; e.cur = null; }
+  $('#d-dist').textContent = '0.0'; $('#d-fuel').textContent = '0.00'; $('#d-avg').textContent = '–';
+});
 $('#bDriveStop').addEventListener('click', () => { stopFlag = true; ui.log('Stopping drive…'); });
 $('#fImport').addEventListener('change', async e => {
   const f = e.target.files[0]; if (!f) return;
