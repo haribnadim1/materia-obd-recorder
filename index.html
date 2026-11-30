@@ -92,11 +92,35 @@ footer{font-size:13px;color:var(--grey)}
 @media(max-width:700px){.charts{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.ro{grid-template-columns:repeat(2,minmax(0,1fr))}.grid2{grid-template-columns:minmax(0,1fr)}
  table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;color:var(--grey);font-size:13px}.stack td:empty{display:none}}
+.dash{border-top:10px solid var(--ink);padding-top:14px;padding-bottom:18px}
+.dhead{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.dhead b{font-stretch:112%;font-weight:800;font-size:22px}.dhead span{font-size:14px;color:var(--grey)}
+.dgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-top:1.5px solid var(--ink)}
+.dgrid div{padding:10px 8px 12px 0;border-bottom:1px solid var(--line)}
+.dgrid b{display:block;font-stretch:112%;font-weight:800;font-size:clamp(36px,10vw,64px);line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.dgrid span{display:block;font-size:14px;color:var(--grey);margin-top:4px}
+.dgrid .big{grid-column:1/-1}.dgrid .big b{font-size:clamp(84px,26vw,150px)}
+.dgrid .bad b{color:var(--red)}
+@media(min-width:760px){.dgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){.bar i{transition:none}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
+<section class="band dash" id="dash"><div class="wrap">
+  <div class="dhead"><b>Drive</b><span id="dState">Not connected</span></div>
+  <div class="dgrid">
+    <div class="big"><b id="d-speed">0</b><span>Speed km/h</span></div>
+    <div><b id="d-cur">–</b><span id="d-curL">Now km/L</span></div>
+    <div><b id="d-avg">–</b><span>Average km/L</span></div>
+    <div><b id="d-dist">0.0</b><span>Distance km</span></div>
+    <div><b id="d-rpm">–</b><span>RPM</span></div>
+    <div id="d-mapBox"><b id="d-map">–</b><span>Manifold kPa (25–40 at idle is good)</span></div>
+    <div><b id="d-fuel">0.00</b><span>Fuel used L</span></div>
+  </div>
+  <div class="actions"><button id="bDrive">Connect &amp; drive</button><button id="bDriveStop" class="stop" hidden>Stop &amp; show report</button></div>
+  <p class="cnote">Fuel figures are estimated from RPM, manifold pressure, air temperature and fuel trims (this car has no fuel-flow sensor), so expect roughly ±15%. They are only right once the MAP sensor reads properly. Scroll down for the full diagnostic test.</p>
+</div></section>
 <header class="band top"><div class="wrap">
   <h1>Engine diagnostic recorder</h1>
   <p class="sub">Connects Chrome on your Android phone to the Vgate iCar Pro BLE adapter, reads the fault codes, records the engine for five minutes, then explains the results and writes a PDF report.</p>
@@ -137,7 +161,7 @@ footer{font-size:13px;color:var(--grey)}
 <section class="band" style="padding-top:8px"><div class="wrap">
   <h2>Before you start</h2>
   <div class="grid2">
-    <label>Vehicle<input type="text" id="iCar" value="2009 Daihatsu Materia 1.3L (K3-VE)"></label>
+    <label>Vehicle<input type="text" id="iCar" value="2008 Daihatsu Materia 1.5L (3SZ-VE)"></label>
     <label>Recording length<select id="iDur">
       <option value="0">Key-on check only (engine off)</option>
       <option value="120">2 minutes</option>
@@ -549,7 +573,8 @@ const ui = {
 };
 function setBusy(b) {
   $('#bConnect').disabled = b || !btOK; $('#bDemo').disabled = b; $('#bReset').disabled = b; $('#fImport').disabled = b;
-  $('#bStop').hidden = !b;
+  $('#bStop').hidden = !b || (S && S.kind === 'drive');
+  $('#bDrive').disabled = b || !btOK; $('#bDriveStop').hidden = !(b && S && S.kind === 'drive');
 }
 const last = k => { const d = S && S.series[k]; return d && d.length ? d[d.length - 1][1] : null; };
 function updateLive() {
@@ -558,9 +583,16 @@ function updateLive() {
   set('#v-rpm', last('rpm'), 0); set('#v-ect', last('ect'), 0); set('#v-stft', last('stft'), 1); set('#v-ltft', last('ltft'), 1);
   set('#v-map', last('map'), 0); set('#v-volt', last('volt'), 1);
   if (S.series.lambda && !S.series.o2) { $('#l-o2').textContent = 'Lambda (wideband)'; set('#v-o2', last('lambda'), 3); } else set('#v-o2', last('o2'), 2);
+  const e = S.econ || {}, rpmNow = last('rpm'), mapNow = last('map');
+  $('#d-speed').textContent = fmt(last('speed') || 0, 0); $('#d-rpm').textContent = fmt(rpmNow, 0); $('#d-map').textContent = fmt(mapNow, 0);
+  $('#d-mapBox').className = mapNow != null && rpmNow > 400 && mapNow >= 85 ? 'bad' : '';
+  $('#d-dist').textContent = fmt(e.dist || 0, e.dist >= 100 ? 0 : 1); $('#d-fuel').textContent = fmt(e.fuel || 0, 2);
+  $('#d-avg').textContent = e.dist > 0.2 && e.fuel > 0 ? fmt(e.dist / e.fuel, 1) : '–';
+  if ((last('speed') || 0) >= 3) { $('#d-curL').textContent = 'Now km/L'; $('#d-cur').textContent = fmt(e.cur, 1); } else { $('#d-curL').textContent = 'Now L/h (standing)'; $('#d-cur').textContent = fmt(e.lph, 1); }
   const fs = last('fuelsys'); $('#v-loop').textContent = fs == null ? '–' : isClosed(fs) ? 'Closed' : fs === 0 ? 'Off' : 'Open';
   const dur = S.meta.durationS, now = clock() - (S.t0 || clock());
-  if (S.engineStart != null && dur > 0) {
+  if (S.kind === 'drive') { $('#clock').textContent = mmss(now); $('#dState').textContent = running ? (S.engineStart == null ? 'Connected: start the engine' : 'Live · ' + mmss(now)) : 'Stopped'; }
+  else if (S.engineStart != null && dur > 0) {
     const el = now - S.engineStart; $('#clock').textContent = mmss(dur - el);
     if (running) ui.phase(el < 30 ? 'Engine started: recording start-up' : 'Recording minute ' + Math.min(Math.ceil(dur / 60), Math.floor(el / 60) + 1) + ' of ' + Math.ceil(dur / 60) + ': keep this screen open'); $('#barFill').style.width = Math.min(100, el / dur * 100) + '%';
   } else $('#clock').textContent = mmss(dur);
@@ -589,7 +621,7 @@ function checkBt() {
   btOK = !why;
   pill.className = 'pill ' + (btOK ? 'ok' : 'bad');
   txt.textContent = btOK ? 'Bluetooth available in this browser' : why;
-  $('#bConnect').disabled = !btOK;
+  $('#bConnect').disabled = !btOK; $('#bDrive').disabled = !btOK;
 }
 
 /* ---------- Main flow ---------- */
@@ -601,12 +633,16 @@ async function runSession(kind) {
   running = true; stopFlag = false; setBusy(true);
   S = newSession(kind); $('#results').hidden = true; $('#barFill').style.width = '0%';
   try {
-    if (kind === 'ble') { clock = () => performance.now() / 1000; transport = new BleTransport(); ui.phase('Choose the adapter in the Bluetooth list…'); await transport.connect(m => ui.log(m)); }
+    if (kind === 'ble' || kind === 'drive') { clock = () => performance.now() / 1000; transport = new BleTransport(); ui.phase('Choose the adapter in the Bluetooth list…'); await transport.connect(m => ui.log(m)); }
     else { clock = () => performance.now() / 1000 * SIM_SPEED; transport = new SimTransport(() => clock()); ui.log('Demo: simulated car, time runs 20× faster', 'ok'); }
     transport.onDisconnect = () => { if (running) { S.disconnected = true; stopFlag = true; ui.log('Adapter disconnected', 'bad'); } };
     elm = new ELM(transport); S.meta.adapter = transport.name;
     await initElm();
-    await readDiagnostics();
+    if (kind === 'drive') {
+      S.meta.durationS = 1e9; $('#dState').textContent = 'Connected';
+      const st = await elm.dtcs('03'); S.dtc = {stored: st.codes, pending: [], perm: [], manual: S.meta.manualCodes};
+      const rb = await elm.pid01('0C'); if (rb && rb.length >= 2 && PIDS['0C'].f(rb) > 300) S.meta.runningAtConnect = true;
+    } else await readDiagnostics();
     if (S.meta.durationS > 0 && !stopFlag) await recordLoop();
     S.tEnd = clock() - (S.t0 || clock());
     finish();
@@ -665,8 +701,8 @@ async function readDiagnostics() {
 async function recordLoop() {
   const sup = p => S.sup.includes(p);
   const o2pid = sup('14') ? '14' : sup('34') ? '34' : sup('24') ? '24' : null;
-  const fast = ['0C', '06', o2pid, '0B'].filter(p => p && sup(p));
-  const med = ['07', '11', '0D', '03'].filter(sup);
+  const fast = (S.kind === 'drive' ? ['0D', '0C', '0B'] : ['0C', '06', o2pid, '0B']).filter(p => p && sup(p));
+  const med = (S.kind === 'drive' ? ['06', '07', '11', '03'] : ['07', '11', '0D', '03']).filter(sup);
   const slow = ['05', '0F', '04', '0E', '15', '44', '10'].filter(sup);
   S.t0 = clock(); S.engineStart = S.meta.runningAtConnect ? 0 : null;
   await requestWake();
@@ -689,10 +725,23 @@ async function recordLoop() {
       if (p === '0C' && S.engineStart == null && v > 400) { S.engineStart = t; ui.log('Engine start detected, recording ' + mmss(S.meta.durationS), 'ok'); ui.phase('Recording… keep this screen open'); }
     }
     if (waiting || (nearStart && cycle % 2 === 0) || cycle % 10 === 0) { const v = parseFloat(((await elm.cmd('ATRV', 1500)).lines[0] || '')); if (isFinite(v)) addSample('volt', clock() - S.t0, v); }
+    econStep();
     cycle++;
     if (performance.now() - lastUi > 350) { lastUi = performance.now(); updateLive(); }
   }
   updateLive();
+}
+function econStep() {
+  const t = clock() - S.t0, e = S.econ || (S.econ = {dist: 0, fuel: 0, lt: t, cur: null, lph: null});
+  const dt = t - e.lt; e.lt = t;
+  const rpm = last('rpm') || 0, map = last('map'), iat = last('iat') != null ? last('iat') : 35, spd = last('speed') || 0;
+  if (dt <= 0 || dt > 5 || rpm < 400 || map == null) return;
+  const disp = /1\.3|K3/i.test(S.meta.vehicle) ? 0.001298 : 0.001495, ve = 0.85;
+  const trim = Math.max(0.3, 1 + ((last('stft') || 0) + (last('ltft') || 0)) / 100);
+  const airGs = map * 1000 * disp * rpm / 120 * ve / (287.05 * (iat + 273.15)) * 1000, lps = airGs / 14.7 * trim / 745;
+  e.fuel += lps * dt; e.dist += spd / 3600 * dt; e.lph = lps * 3600;
+  const inst = spd >= 3 ? (spd / 3600) / lps : null;
+  e.cur = inst == null ? null : e.cur == null ? inst : e.cur * 0.8 + inst * 0.2;
 }
 function finish() {
   for (const k in S.series) S.series[k].sort((a, b) => a[0] - b[0]);
@@ -1229,6 +1278,7 @@ function summaryText() {
   const A = S.analysis, m = S.meta, L = [];
   L.push('OBD diagnostic summary: ' + m.vehicle + (m.demo ? ' (DEMO DATA)' : ''), m.date.toLocaleString() + ' | ' + m.adapter + ' | ' + (m.protocol || ''), '');
   if (A.tests) { L.push('Tests:'); A.tests.forEach(t => L.push(t.name + ' [' + ST[t.status] + ']: ' + t.steps.map(([a, b]) => a + ' = ' + b).join('; ') + ' -> ' + t.verdict)); L.push(''); }
+  if (S.econ) L.push('Drive: ' + fmt(S.econ.dist, 1) + ' km, ' + fmt(S.econ.fuel, 2) + ' L used (estimated)' + (S.econ.dist > 0.2 ? ', average ' + fmt(S.econ.dist / S.econ.fuel, 1) + ' km/L' : ''), '');
   L.push('Oil: ' + S.meta.oil + ', smoke: ' + S.meta.smoke, '');
   L.push('Verdict: ' + A.headline, A.summary, '', 'Codes: ' + (A.codes.join(', ') || 'none'), '', 'Ranked causes:');
   A.ranked.forEach((r, i) => L.push((i + 1) + '. ' + r.short + ' (' + r.label + ', score ' + r.s + ')' + (r.f.length ? ': ' + r.f.join('; ') : '')));
@@ -1409,6 +1459,8 @@ $('#bResetGo').addEventListener('click', async () => {
   finally { running = false; setBusy(false); try { transport && transport.disconnect(); } catch (e) {} }
 });
 $('#bStop').addEventListener('click', () => { stopFlag = true; ui.log('Stopping…'); });
+$('#bDrive').addEventListener('click', () => runSession('drive'));
+$('#bDriveStop').addEventListener('click', () => { stopFlag = true; ui.log('Stopping drive…'); });
 $('#fImport').addEventListener('change', async e => {
   const f = e.target.files[0]; if (!f) return;
   try { importCSV(await f.text(), f.name); } catch (err) { ui.log(errText(err), 'bad'); ui.phase(errText(err)); }
