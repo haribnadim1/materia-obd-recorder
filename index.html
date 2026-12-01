@@ -105,6 +105,10 @@ footer{font-size:13px;color:var(--grey)}
 #d-fuelBox b,#d-curBox b,#d-avgBox b{color:light-dark(#a07800,#e0b83a)}
 #d-ectBox b{color:light-dark(#1f8a3a,#4cc46a)}
 #d-ectBox.bad b{color:var(--red)}
+#d-dteBox b{color:light-dark(#d6337f,#ff6fb0);font-size:clamp(28px,8vw,44px)}
+.dte-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px}
+.dte-row button{min-height:36px;padding:0 12px;font-size:14px}
+.dte-row input{width:5.5em;min-height:36px;margin:0;padding:4px 8px;display:inline-block}
 .segs{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0;padding:0;list-style:none;font-variant-numeric:tabular-nums}
 .segs li{border:1.5px solid var(--line);padding:4px 8px;font-size:14px}.segs li b{font-size:16px}
 .segs li:first-child{border-color:var(--ink)}
@@ -125,6 +129,8 @@ footer{font-size:13px;color:var(--grey)}
     <div id="d-mapBox"><b id="d-map">–</b><span>Manifold kPa (25–40 at idle is good)</span></div>
     <div id="d-fuelBox"><b id="d-fuel">0.00</b><span>Fuel used L</span></div>
     <div id="d-ectBox"><b id="d-ect">–</b><span>Coolant °C</span></div>
+    <div id="d-dteBox"><b id="d-dte">–</b><span id="d-dteL">To empty km</span>
+      <div class="dte-row"><button id="bFill" class="ghost">Filled up</button><label style="font-weight:400;font-size:13px">Tank L <input type="number" id="iTank" inputmode="decimal" min="10" max="120"></label></div></div>
   </div>
   <p class="cnote" style="margin:12px 0 0">Mini averages, every 30 seconds (newest first):</p>
   <ul class="segs" id="segs"><li>none yet</li></ul>
@@ -280,6 +286,7 @@ const PIDS = {
   '24': {k: 'lambda', l: 2, f: b => (b[0] * 256 + b[1]) * 2 / 65536},
   '34': {k: 'lambda', l: 2, f: b => (b[0] * 256 + b[1]) * 2 / 65536},
   '33': {k: 'baro', l: 1, f: b => b[0]},
+  '2F': {k: 'flvl', l: 1, f: b => b[0] * 100 / 255},
   '44': {k: 'cmdlambda', l: 2, f: b => (b[0] * 256 + b[1]) * 2 / 65536},
   '46': {k: 'amb', l: 1, f: b => b[0] - 40},
 };
@@ -289,7 +296,7 @@ const KEYDEF = {
   o2: {n: 'O2 sensor B1S1 voltage', u: 'V', d: 2}, o2s2: {n: 'O2 sensor B1S2 voltage', u: 'V', d: 2}, lambda: {n: 'O2 B1S1 lambda (wideband)', u: '', d: 3},
   cmdlambda: {n: 'Commanded equivalence ratio', u: '', d: 3}, tps: {n: 'Throttle position', u: '%', d: 1}, speed: {n: 'Vehicle speed', u: 'km/h', d: 0},
   load: {n: 'Calculated engine load', u: '%', d: 0}, timing: {n: 'Timing advance', u: '°', d: 1}, fuelsys: {n: 'Fuel system status', u: '', d: 0},
-  volt: {n: 'Battery voltage (adapter)', u: 'V', d: 1}, maf: {n: 'Mass air flow', u: 'g/s', d: 2}, baro: {n: 'Barometric pressure', u: 'kPa', d: 0}, amb: {n: 'Ambient air temperature', u: '°C', d: 0},
+  volt: {n: 'Battery voltage (adapter)', u: 'V', d: 1}, maf: {n: 'Mass air flow', u: 'g/s', d: 2}, baro: {n: 'Barometric pressure', u: 'kPa', d: 0}, amb: {n: 'Ambient air temperature', u: '°C', d: 0}, flvl: {n: 'Fuel level', u: '%', d: 0},
 };
 const FUELSYS = {0: 'Engine off', 1: 'Open loop: engine cold', 2: 'Closed loop', 4: 'Open loop: load/decel', 8: 'Open loop: system fault', 16: 'Closed loop: O2 fault'};
 const isClosed = v => v === 2 || v === 16;
@@ -602,6 +609,7 @@ function updateLive() {
   const e = S.econ || {}, rpmNow = last('rpm'), mapNow = last('map');
   $('#d-speed').textContent = fmt(last('speed') || 0, 0); $('#d-rpm').textContent = fmt(rpmNow, 0); $('#d-map').textContent = fmt(mapNow, 0);
   $('#d-mapBox').className = mapNow != null && rpmNow > 400 && mapNow >= 85 ? 'bad' : '';
+  const dte = dteText(); $('#d-dte').textContent = dte[0]; $('#d-dteL').textContent = dte[1];
   const ectNow = last('ect'); $('#d-ect').textContent = fmt(ectNow, 0); $('#d-ectBox').className = ectNow != null && ectNow >= 105 ? 'bad' : '';
   $('#d-dist').textContent = fmt(e.dist || 0, e.dist >= 100 ? 0 : 1); $('#d-fuel').textContent = fmt(e.fuel || 0, 2);
   $('#d-avg').textContent = e.dist > 0.2 && e.fuel > 0 ? fmt(e.dist / e.fuel, 1) : '–';
@@ -738,7 +746,7 @@ async function recordLoop() {
   const o2pid = sup('14') ? '14' : sup('34') ? '34' : sup('24') ? '24' : null;
   const fast = (S.kind === 'drive' ? ['0D', '0C', '0B'] : ['0C', '06', o2pid, '0B']).filter(p => p && sup(p));
   const med = (S.kind === 'drive' ? ['06', '07', '05', '03'] : ['07', '11', '0D', '03']).filter(sup);
-  const slow = ['05', '0F', '04', '0E', '15', '44', '10'].filter(sup);
+  const slow = ['05', '0F', '04', '0E', '15', '44', '10', '2F'].filter(sup);
   S.t0 = clock(); S.lastOk = performance.now(); S.engineStart = S.meta.runningAtConnect ? 0 : null;
   await requestWake();
   if (S.engineStart == null) { ui.phase('Start the engine now'); ui.log('Waiting for the engine to start…', 'ok'); if (transport.startEngineSoon) transport.startEngineSoon(); }
@@ -770,6 +778,19 @@ async function recordLoop() {
   }
   updateLive();
 }
+const tankL = () => { const v = parseFloat($('#iTank').value); return v >= 10 && v <= 120 ? v : 40; };
+let FILL = {};
+try { FILL = JSON.parse(localStorage.getItem('obdFill') || '{}') || {}; } catch (x) { FILL = {}; }
+const saveFill = () => { try { localStorage.setItem('obdFill', JSON.stringify({left: FILL.left, kml: FILL.kml, tank: tankL()})); } catch (x) {} };
+function dteText() {
+  const lvl = S && last('flvl'), kml = S && S.econ && S.econ.dist > 3 && S.econ.fuel > 0 ? S.econ.dist / S.econ.fuel : FILL.kml;
+  let litres = null, src = '';
+  if (lvl != null) { litres = lvl / 100 * tankL(); src = 'fuel gauge ' + fmt(lvl, 0) + '%'; }
+  else if (FILL.left != null) { litres = FILL.left; src = fmt(litres, 1) + ' L left since fill-up'; }
+  if (litres == null) return ['–', 'To empty km · tap Filled up when the tank is full'];
+  if (!kml) return ['–', 'To empty km · ' + src + ', needs a few km of driving'];
+  return ['~' + fmt(litres * kml, 0), 'To empty km · ' + src + ' × ' + fmt(kml, 1) + ' km/L'];
+}
 function econStep() {
   const t = clock() - S.t0, e = S.econ || (S.econ = {dist: 0, fuel: 0, lt: t, cur: null, lph: null});
   if (!e.started) { e.started = true; e.lt = t; return; }
@@ -780,6 +801,8 @@ function econStep() {
   const trim = Math.max(0.3, 1 + ((last('stft') || 0) + (last('ltft') || 0)) / 100);
   const airGs = map * 1000 * disp * rpm / 120 * ve / (287.05 * (iat + 273.15)) * 1000, lps = airGs / 14.7 * trim / 745;
   e.fuel += lps * dt; e.dist += spd / 3600 * dt; e.lph = lps * 3600;
+  if (FILL.left != null) { FILL.left = Math.max(0, FILL.left - lps * dt); if (performance.now() - (FILL.saved || 0) > 5000) { FILL.saved = performance.now(); saveFill(); } }
+  if (e.dist > 3 && e.fuel > 0) { const k = e.dist / e.fuel; if (k > 3 && k < 40) { FILL.kml = k; } }
   e.win = (e.win || []).concat([[t, e.dist, e.fuel]]).filter(w => t - w[0] <= 30);
   const w0 = e.win[0], dd = e.dist - w0[1], df = e.fuel - w0[2], span = t - w0[0];
   e.cur = dd > 0.02 && df > 0 ? dd / df : null;
@@ -1510,6 +1533,10 @@ $('#bResetGo').addEventListener('click', async () => {
 });
 $('#bStop').addEventListener('click', () => { stopFlag = true; ui.log('Stopping…'); });
 $('#bDrive').addEventListener('click', () => runSession('drive'));
+$('#iTank').value = FILL.tank || 40;
+$('#iTank').addEventListener('change', saveFill);
+$('#bFill').addEventListener('click', () => { FILL.left = tankL(); saveFill(); ui.log('Full tank set: ' + tankL() + ' L', 'ok'); const d = dteText(); $('#d-dte').textContent = d[0]; $('#d-dteL').textContent = d[1]; });
+{ const d = dteText(); $('#d-dte').textContent = d[0]; $('#d-dteL').textContent = d[1]; }
 $('#bTripReset').addEventListener('click', () => {
   if (S && S.econ) { const e = S.econ; ui.log('Trip reset (was ' + fmt(e.dist, 1) + ' km, ' + fmt(e.fuel, 2) + ' L' + (e.dist > 0.2 ? ', ' + fmt(e.dist / e.fuel, 1) + ' km/L' : '') + ')', 'ok'); (S.trips = S.trips || []).push({dist: e.dist, fuel: e.fuel}); e.dist = 0; e.fuel = 0; e.cur = null; }
   $('#d-dist').textContent = '0.0'; $('#d-fuel').textContent = '0.00'; $('#d-avg').textContent = '–';
