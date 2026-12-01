@@ -117,9 +117,10 @@ footer{font-size:13px;color:var(--grey)}
     <div><b id="d-rpm">–</b><span>RPM</span></div>
     <div id="d-mapBox"><b id="d-map">–</b><span>Manifold kPa (25–40 at idle is good)</span></div>
     <div><b id="d-fuel">0.00</b><span>Fuel used L</span></div>
+    <div id="d-ectBox"><b id="d-ect">–</b><span>Coolant °C</span></div>
   </div>
   <div class="actions"><button id="bDrive">Connect &amp; drive</button><button id="bDriveStop" class="stop" hidden>Stop &amp; show report</button><button id="bTripReset" class="ghost">Reset trip</button></div>
-  <p class="cnote">Fuel figures are estimated from RPM, manifold pressure, air temperature and fuel trims (this car has no fuel-flow sensor), so expect roughly ±15%. They are only right once the MAP sensor reads properly. Scroll down for the full diagnostic test.</p>
+  <p class="cnote">Fuel figures are estimated from RPM, manifold pressure, air temperature and fuel trims (this car has no fuel-flow sensor), so expect roughly ±15%. They are only right once the MAP sensor reads properly. Keep Chrome open on this page for best results; if the link drops it reconnects by itself and the trip carries on. Scroll down for the full diagnostic test.</p>
 </div></section>
 <header class="band top"><div class="wrap">
   <h1>Engine diagnostic recorder</h1>
@@ -322,7 +323,11 @@ class BleTransport {
     this.dev = dev; this.name = dev.name || 'BLE adapter';
     dev.addEventListener('gattserverdisconnected', () => this.onDisconnect && this.onDisconnect());
     log('Connecting to ' + this.name + '…');
-    const server = await dev.gatt.connect();
+    await this.attach(log);
+  }
+  async reconnect() { await this.attach(() => {}); }
+  async attach(log) {
+    const server = await this.dev.gatt.connect();
     let rx = null, tx = null;
     for (const p of BLE_PROFILES) {
       try { const s = await server.getPrimaryService(p.svc); rx = await s.getCharacteristic(p.rx); tx = await s.getCharacteristic(p.tx); log('Using BLE service ' + p.name); break; }
@@ -341,6 +346,8 @@ class BleTransport {
     }
     if (!rx || !tx) throw new Error('This adapter does not offer a serial service the page recognises.');
     this.rx = rx; this.tx = tx;
+    if (this.boundRx === rx) { await rx.startNotifications(); return; }
+    this.boundRx = rx;
     rx.addEventListener('characteristicvaluechanged', e => {
       const v = e.target.value; let s = '';
       for (let i = 0; i < v.byteLength; i++) s += String.fromCharCode(v.getUint8(i));
@@ -586,6 +593,7 @@ function updateLive() {
   const e = S.econ || {}, rpmNow = last('rpm'), mapNow = last('map');
   $('#d-speed').textContent = fmt(last('speed') || 0, 0); $('#d-rpm').textContent = fmt(rpmNow, 0); $('#d-map').textContent = fmt(mapNow, 0);
   $('#d-mapBox').className = mapNow != null && rpmNow > 400 && mapNow >= 85 ? 'bad' : '';
+  const ectNow = last('ect'); $('#d-ect').textContent = fmt(ectNow, 0); $('#d-ectBox').className = ectNow != null && ectNow >= 105 ? 'bad' : '';
   $('#d-dist').textContent = fmt(e.dist || 0, e.dist >= 100 ? 0 : 1); $('#d-fuel').textContent = fmt(e.fuel || 0, 2);
   $('#d-avg').textContent = e.dist > 0.2 && e.fuel > 0 ? fmt(e.dist / e.fuel, 1) : '–';
   if ((last('speed') || 0) >= 3) { $('#d-curL').textContent = 'Now km/L'; $('#d-cur').textContent = fmt(e.cur, 1); } else { $('#d-curL').textContent = 'Now L/h (standing)'; $('#d-cur').textContent = fmt(e.lph, 1); }
@@ -635,11 +643,12 @@ async function runSession(kind) {
   try {
     if (kind === 'ble' || kind === 'drive') { clock = () => performance.now() / 1000; transport = new BleTransport(); ui.phase('Choose the adapter in the Bluetooth list…'); await transport.connect(m => ui.log(m)); }
     else { clock = () => performance.now() / 1000 * SIM_SPEED; transport = new SimTransport(() => clock()); ui.log('Demo: simulated car, time runs 20× faster', 'ok'); }
-    transport.onDisconnect = () => { if (running) { S.disconnected = true; stopFlag = true; ui.log('Adapter disconnected', 'bad'); } };
+    transport.onDisconnect = () => { if (!running) return; if (S.kind === 'drive') { S.lost = true; ui.log('Adapter link lost: reconnecting…', 'bad'); } else { S.disconnected = true; stopFlag = true; ui.log('Adapter disconnected', 'bad'); } };
     elm = new ELM(transport); S.meta.adapter = transport.name;
     await initElm();
     if (kind === 'drive') {
-      S.meta.durationS = 1e9; $('#dState').textContent = 'Connected';
+      S.meta.durationS = 1e9;
+      try { const tr = JSON.parse(localStorage.getItem('obdTrip') || 'null'); if (tr && tr.dist >= 0) { S.econ = {dist: tr.dist, fuel: tr.fuel, lt: 0, cur: null, lph: null}; ui.log('Continuing saved trip: ' + fmt(tr.dist, 1) + ' km', 'ok'); } } catch (x) {} $('#dState').textContent = 'Connected';
       const st = await elm.dtcs('03'); S.dtc = {stored: st.codes, pending: [], perm: [], manual: S.meta.manualCodes};
       const rb = await elm.pid01('0C'); if (rb && rb.length >= 2 && PIDS['0C'].f(rb) > 300) S.meta.runningAtConnect = true;
     } else await readDiagnostics();
@@ -653,6 +662,22 @@ async function runSession(kind) {
     running = false; setBusy(false);
     try { wake && wake.release(); } catch (e) {} wake = null;
     try { transport && transport.disconnect(); } catch (e) {}
+  }
+}
+async function reinitElm() {
+  elm.buf = ''; elm.pend = null; elm.chain = Promise.resolve();
+  await elm.cmd('ATZ', 4000); await sleep(400);
+  for (const c of ['ATE0', 'ATL0', 'ATS0', 'ATH0', 'ATAT1', 'ATSP0']) await elm.cmd(c, 2000);
+  const r = await elm.cmd('0100', 15000);
+  if (!hexLines(r.lines).some(l => l.startsWith('4100'))) throw new Error('car not answering yet');
+}
+async function reconnectDrive() {
+  $('#dState').textContent = 'Reconnecting…';
+  let n = 0;
+  while (!stopFlag) {
+    n++;
+    try { await transport.reconnect(); await reinitElm(); S.lost = false; ui.log('Reconnected', 'ok'); $('#dState').textContent = 'Live'; await requestWake(); return; }
+    catch (e) { if (n === 1 || n % 10 === 0) ui.log('Still reconnecting (' + errText(e) + ')', 'bad'); await sleep(3000); }
   }
 }
 async function initElm() {
@@ -702,9 +727,9 @@ async function recordLoop() {
   const sup = p => S.sup.includes(p);
   const o2pid = sup('14') ? '14' : sup('34') ? '34' : sup('24') ? '24' : null;
   const fast = (S.kind === 'drive' ? ['0D', '0C', '0B'] : ['0C', '06', o2pid, '0B']).filter(p => p && sup(p));
-  const med = (S.kind === 'drive' ? ['06', '07', '11', '03'] : ['07', '11', '0D', '03']).filter(sup);
+  const med = (S.kind === 'drive' ? ['06', '07', '05', '03'] : ['07', '11', '0D', '03']).filter(sup);
   const slow = ['05', '0F', '04', '0E', '15', '44', '10'].filter(sup);
-  S.t0 = clock(); S.engineStart = S.meta.runningAtConnect ? 0 : null;
+  S.t0 = clock(); S.lastOk = performance.now(); S.engineStart = S.meta.runningAtConnect ? 0 : null;
   await requestWake();
   if (S.engineStart == null) { ui.phase('Start the engine now'); ui.log('Waiting for the engine to start…', 'ok'); if (transport.startEngineSoon) transport.startEngineSoon(); }
   else ui.phase('Recording… keep this screen open');
@@ -712,19 +737,23 @@ async function recordLoop() {
   while (!stopFlag) {
     const now = clock() - S.t0;
     if (S.engineStart != null && now - S.engineStart >= S.meta.durationS) break;
-    if (S.engineStart == null && now > 600) { ui.log('Engine not started within 10 minutes: stopping', 'bad'); break; }
+    if (S.kind === 'drive' && (S.lost || performance.now() - (S.lastOk || performance.now()) > 12000)) { S.lost = true; await reconnectDrive(); S.lastOk = performance.now(); continue; }
+    if (S.kind !== 'drive' && S.engineStart == null && now > 600) { ui.log('Engine not started within 10 minutes: stopping', 'bad'); break; }
     const waiting = S.engineStart == null, nearStart = !waiting && now - S.engineStart < 20;
     const list = waiting ? ['0C'].concat(cycle % 5 === 0 ? ['05', '0F', '0B'].filter(sup) : []) : [...fast];
     if (!waiting) { if (cycle % 2 === 0) list.push(...med); if (cycle % 5 === 0) list.push(...slow); }
     for (const p of list) {
       if (stopFlag) break;
-      const b = await elm.pid01(p);
+      let b = null;
+      try { b = await elm.pid01(p); } catch (e) { if (S.kind !== 'drive') throw e; S.lost = true; break; }
       if (!b || b.length < PIDS[p].l) continue;
+      S.lastOk = performance.now();
       const t = clock() - S.t0, v = PIDS[p].f(b);
       addSample(PIDS[p].k, t, v);
       if (p === '0C' && S.engineStart == null && v > 400) { S.engineStart = t; ui.log('Engine start detected, recording ' + mmss(S.meta.durationS), 'ok'); ui.phase('Recording… keep this screen open'); }
     }
-    if (waiting || (nearStart && cycle % 2 === 0) || cycle % 10 === 0) { const v = parseFloat(((await elm.cmd('ATRV', 1500)).lines[0] || '')); if (isFinite(v)) addSample('volt', clock() - S.t0, v); }
+    if (S.lost) continue;
+    if (waiting || (nearStart && cycle % 2 === 0) || cycle % 10 === 0) { const v = parseFloat(((await elm.cmd('ATRV', 1500).catch(() => ({lines: []}))).lines[0] || '')); if (isFinite(v)) addSample('volt', clock() - S.t0, v); }
     econStep();
     cycle++;
     if (performance.now() - lastUi > 350) { lastUi = performance.now(); updateLive(); }
@@ -733,15 +762,17 @@ async function recordLoop() {
 }
 function econStep() {
   const t = clock() - S.t0, e = S.econ || (S.econ = {dist: 0, fuel: 0, lt: t, cur: null, lph: null});
+  if (!e.started) { e.started = true; e.lt = t; return; }
   const dt = t - e.lt; e.lt = t;
   const rpm = last('rpm') || 0, map = last('map'), iat = last('iat') != null ? last('iat') : 35, spd = last('speed') || 0;
-  if (dt <= 0 || dt > 5 || rpm < 400 || map == null) return;
+  if (dt <= 0 || dt > 30 || rpm < 400 || map == null) return;
   const disp = /1\.3|K3/i.test(S.meta.vehicle) ? 0.001298 : 0.001495, ve = 0.85;
   const trim = Math.max(0.3, 1 + ((last('stft') || 0) + (last('ltft') || 0)) / 100);
   const airGs = map * 1000 * disp * rpm / 120 * ve / (287.05 * (iat + 273.15)) * 1000, lps = airGs / 14.7 * trim / 745;
   e.fuel += lps * dt; e.dist += spd / 3600 * dt; e.lph = lps * 3600;
   const inst = spd >= 3 ? (spd / 3600) / lps : null;
   e.cur = inst == null ? null : e.cur == null ? inst : e.cur * 0.8 + inst * 0.2;
+  if (S.kind === 'drive' && performance.now() - (e.saved || 0) > 3000) { e.saved = performance.now(); try { localStorage.setItem('obdTrip', JSON.stringify({dist: e.dist, fuel: e.fuel, ts: Date.now()})); } catch (x) {} }
 }
 function finish() {
   for (const k in S.series) S.series[k].sort((a, b) => a[0] - b[0]);
@@ -1463,6 +1494,7 @@ $('#bDrive').addEventListener('click', () => runSession('drive'));
 $('#bTripReset').addEventListener('click', () => {
   if (S && S.econ) { const e = S.econ; ui.log('Trip reset (was ' + fmt(e.dist, 1) + ' km, ' + fmt(e.fuel, 2) + ' L' + (e.dist > 0.2 ? ', ' + fmt(e.dist / e.fuel, 1) + ' km/L' : '') + ')', 'ok'); (S.trips = S.trips || []).push({dist: e.dist, fuel: e.fuel}); e.dist = 0; e.fuel = 0; e.cur = null; }
   $('#d-dist').textContent = '0.0'; $('#d-fuel').textContent = '0.00'; $('#d-avg').textContent = '–';
+  try { localStorage.removeItem('obdTrip'); } catch (x) {}
 });
 $('#bDriveStop').addEventListener('click', () => { stopFlag = true; ui.log('Stopping drive…'); });
 $('#fImport').addEventListener('change', async e => {
