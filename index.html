@@ -101,8 +101,10 @@ footer{font-size:13px;color:var(--grey)}
 .dgrid span{display:block;font-size:14px;color:var(--grey);margin-top:4px}
 .dgrid .big{grid-column:1/-1}.dgrid .big b{font-size:clamp(84px,26vw,150px)}
 .dgrid .bad b{color:var(--red)}
-.dgrid .big b{color:var(--red)}
-#d-fuelBox b{color:light-dark(#a07800,#d9b23a)}
+.dgrid .big b{color:light-dark(#1a8fd6,#5bc0f5)}
+#d-fuelBox b,#d-curBox b,#d-avgBox b{color:light-dark(#a07800,#e0b83a)}
+#d-ectBox b{color:light-dark(#1f8a3a,#4cc46a)}
+#d-ectBox.bad b{color:var(--red)}
 .segs{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0;padding:0;list-style:none;font-variant-numeric:tabular-nums}
 .segs li{border:1.5px solid var(--line);padding:4px 8px;font-size:14px}.segs li b{font-size:16px}
 .segs li:first-child{border-color:var(--ink)}
@@ -116,8 +118,8 @@ footer{font-size:13px;color:var(--grey)}
   <div class="dhead"><b>Drive</b><span id="dState">Not connected</span></div>
   <div class="dgrid">
     <div class="big"><b id="d-speed">0</b><span>Speed km/h</span></div>
-    <div><b id="d-cur">–</b><span id="d-curL">Now km/L (last 30 s)</span></div>
-    <div><b id="d-avg">–</b><span>Average km/L</span></div>
+    <div id="d-curBox"><b id="d-cur">–</b><span id="d-curL">Now km/L (last 30 s)</span></div>
+    <div id="d-avgBox"><b id="d-avg">–</b><span>Average km/L</span></div>
     <div><b id="d-dist">0.0</b><span>Distance km</span></div>
     <div><b id="d-rpm">–</b><span>RPM</span></div>
     <div id="d-mapBox"><b id="d-map">–</b><span>Manifold kPa (25–40 at idle is good)</span></div>
