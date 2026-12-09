@@ -252,6 +252,13 @@ footer{font-size:13px;color:var(--grey)}
 </div></section>
 </main>
 
+<section class="band" id="spdBand" style="border-top:10px solid var(--ink)"><div class="wrap">
+  <h2>Best cruising speed</h2>
+  <p class="cnote">Fills in while you drive in <b>Connect &amp; drive</b> mode. <span style="color:light-dark(#a07800,#e0b83a);font-weight:700">Yellow bars</span>: km/L at each speed (taller = less fuel). <b>Line</b>: average engine load. <span style="color:light-dark(#d6337f,#ff6fb0);font-weight:700">Pink</span>: best speed so far. Updates every 5 s; starts fresh every 30 minutes. Drive steadily at each speed for a bit to fill the bars.</p>
+  <p id="spdBest" style="font-weight:700;font-size:18px;margin:6px 0">No data yet</p>
+  <div class="fig tall"><canvas id="spdCv" aria-label="Fuel economy and engine load by speed"></canvas></div>
+  <div class="actions"><button id="bSpdReset" class="ghost">Reset graph</button><span class="cnote" id="spdTimer" style="align-self:center;margin:0"></span></div>
+</div></section>
 <footer class="band"><div class="wrap">
   <p>OBD data narrows down a fault; it can't prove a part is broken, and it can't see fuel pressure, spark-plug condition or a blocked air filter. Reference ranges are typical values for a small petrol engine, not factory specifications for your car. Do the tests parked, outdoors, with the handbrake on.</p>
 </div></footer>
@@ -790,6 +797,49 @@ function dteText() {
   if (!kml) return ['–', 'To empty km · ' + src + ', needs a few km of driving'];
   return ['~' + fmt(litres * kml, 0), 'To empty km · ' + src + ' × ' + fmt(kml, 1) + ' km/L'];
 }
+const SPD_BINS = [50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100], SPD_RESET = 30 * 60 * 1000;
+let GB = {start: Date.now(), bins: {}};
+function spdAdd(spd, dt, lps) {
+  if (Date.now() - GB.start > SPD_RESET) GB = {start: Date.now(), bins: {}};
+  if (spd < 50 || spd >= 105) return;
+  const k = Math.floor(spd / 5) * 5, b = GB.bins[k] || (GB.bins[k] = {dist: 0, fuel: 0, load: 0, t: 0, lt: 0});
+  b.dist += spd / 3600 * dt; b.fuel += lps * dt; b.t += dt;
+  const ld = last('load'); if (ld != null) { b.load += ld * dt; b.lt += dt; }
+}
+function drawSpd() {
+  const cv = $('#spdCv'); if (!cv) return;
+  if (Date.now() - GB.start > SPD_RESET) GB = {start: Date.now(), bins: {}};
+  const left = SPD_RESET - (Date.now() - GB.start); $('#spdTimer').textContent = 'Starts fresh in ' + mmss(left / 1000);
+  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth || 600, H = cv.clientHeight || 240;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const col = themeColors(), dark = matchMedia('(prefers-color-scheme: dark)').matches && document.documentElement.dataset.theme !== 'light' || document.documentElement.dataset.theme === 'dark';
+  const YEL = dark ? '#e0b83a' : '#a07800', PINK = dark ? '#ff6fb0' : '#d6337f', LINE = dark ? '#ffffff' : '#111111';
+  c.fillStyle = col.bg; c.fillRect(0, 0, W, H);
+  const pad = {l: 44, r: 44, t: 16, b: 34}, pw = W - pad.l - pad.r, ph = H - pad.t - pad.b, n = SPD_BINS.length, bw = pw / n;
+  const data = SPD_BINS.map(k => { const b = GB.bins[k]; return b && b.t >= 5 && b.fuel > 0 ? {k, kml: b.dist / b.fuel, load: b.lt > 0 ? b.load / b.lt : null, t: b.t} : {k}; });
+  const ok = data.filter(d => d.kml != null && isFinite(d.kml));
+  let best = null; for (const d of ok) if (d.t >= 20 && (!best || d.kml > best.kml)) best = d;
+  const maxK = Math.max(10, ...ok.map(d => d.kml)), st = niceStep(maxK / 4), top = Math.ceil(maxK / st) * st;
+  const Y = v => pad.t + ph * (1 - v / top), YL = v => pad.t + ph * (1 - v / 100);
+  c.font = '11px Archivo, Helvetica, sans-serif'; c.lineWidth = 1;
+  for (let v = 0; v <= top + 1e-9; v += st) { const y = Math.round(Y(v)) + .5; c.strokeStyle = col.line; c.beginPath(); c.moveTo(pad.l, y); c.lineTo(W - pad.r, y); c.stroke(); c.fillStyle = YEL; c.textAlign = 'right'; c.textBaseline = 'middle'; c.fillText(+v.toFixed(1), pad.l - 6, y); }
+  c.fillStyle = col.grey; c.textAlign = 'left'; [0, 50, 100].forEach(v => c.fillText(v + '%', W - pad.r + 6, YL(v)));
+  data.forEach((d, i) => {
+    const x = pad.l + i * bw;
+    c.fillStyle = col.grey; c.textAlign = 'center'; c.textBaseline = 'top'; c.fillText(String(d.k), x + bw / 2, H - pad.b + 6);
+    if (d.kml == null) return;
+    const y = Y(Math.min(top, d.kml));
+    c.fillStyle = best && d.k === best.k ? PINK : YEL; c.fillRect(x + bw * 0.18, y, bw * 0.64, pad.t + ph - y);
+    c.fillStyle = col.ink; c.textBaseline = 'bottom'; c.fillText(fmt(d.kml, 1), x + bw / 2, y - 2);
+  });
+  c.strokeStyle = LINE; c.lineWidth = 2; c.beginPath(); let first = true;
+  data.forEach((d, i) => { if (d.load == null) return; const x = pad.l + i * bw + bw / 2, y = YL(d.load); if (first) { c.moveTo(x, y); first = false; } else c.lineTo(x, y); });
+  c.stroke();
+  data.forEach((d, i) => { if (d.load == null) return; c.fillStyle = LINE; c.beginPath(); c.arc(pad.l + i * bw + bw / 2, YL(d.load), 3.5, 0, 7); c.fill(); });
+  c.fillStyle = col.grey; c.textAlign = 'center'; c.textBaseline = 'bottom'; c.fillText('Speed km/h', pad.l + pw / 2, H);
+  $('#spdBest').textContent = best ? 'Best so far: ' + best.k + '–' + (best.k + 4) + ' km/h · ' + fmt(best.kml, 1) + ' km/L' + (best.load != null ? ' · load ' + fmt(best.load, 0) + '%' : '') : (ok.length ? 'Collecting… drive at least 20 s in a speed band' : 'No data yet');
+}
 function econStep() {
   const t = clock() - S.t0, e = S.econ || (S.econ = {dist: 0, fuel: 0, lt: t, cur: null, lph: null});
   if (!e.started) { e.started = true; e.lt = t; return; }
@@ -800,6 +850,7 @@ function econStep() {
   const trim = Math.max(0.3, 1 + ((last('stft') || 0) + (last('ltft') || 0)) / 100);
   const airGs = map * 1000 * disp * rpm / 120 * ve / (287.05 * (iat + 273.15)) * 1000, lps = airGs / 14.7 * trim / 745;
   e.fuel += lps * dt; e.dist += spd / 3600 * dt; e.lph = lps * 3600;
+  spdAdd(spd, dt, lps);
   if (FILL.left != null) { FILL.left = Math.max(0, FILL.left - lps * dt); if (performance.now() - (FILL.saved || 0) > 5000) { FILL.saved = performance.now(); saveFill(); } }
   if (e.dist > 3 && e.fuel > 0) { const k = e.dist / e.fuel; if (k > 3 && k < 40) { FILL.kml = k; } }
   e.win = (e.win || []).concat([[t, e.dist, e.fuel]]).filter(w => t - w[0] <= 30);
@@ -1532,6 +1583,9 @@ $('#bResetGo').addEventListener('click', async () => {
 });
 $('#bStop').addEventListener('click', () => { stopFlag = true; ui.log('Stopping…'); });
 $('#bDrive').addEventListener('click', () => runSession('drive'));
+$('#bSpdReset').addEventListener('click', () => { GB = {start: Date.now(), bins: {}}; drawSpd(); });
+setInterval(drawSpd, 5000);
+const spdRO = new ResizeObserver(() => drawSpd()); spdRO.observe($('#spdCv').parentElement);
 
 $('#bTripReset').addEventListener('click', () => {
   if (S && S.econ) { const e = S.econ; ui.log('Trip reset (was ' + fmt(e.dist, 1) + ' km, ' + fmt(e.fuel, 2) + ' L' + (e.dist > 0.2 ? ', ' + fmt(e.dist / e.fuel, 1) + ' km/L' : '') + ')', 'ok'); (S.trips = S.trips || []).push({dist: e.dist, fuel: e.fuel}); e.dist = 0; e.fuel = 0; e.cur = null; }
