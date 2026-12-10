@@ -118,6 +118,11 @@ footer{font-size:13px;color:var(--grey)}
 .dash .dgrid .big.mile b{background:linear-gradient(180deg,#ffb04d,#ff6a00);-webkit-background-clip:text;background-clip:text;color:transparent}
 .dash .dgrid span{color:light-dark(#4a5568,#a8b3c4)}
 #d-rpmBox b{color:light-dark(#b0105a,#ff4fa0)}
+.dash #d-avgBox b{color:light-dark(#6b7280,#a3abb8)}
+/* numbers always fit their card */
+.dash .dgrid>div{container-type:inline-size;overflow:hidden}
+.dash .dgrid>div b{font-size:min(clamp(30px,5.2vw,64px),27cqw)}
+.dash .dgrid>.big b{font-size:min(clamp(84px,17vw,240px),40cqw);letter-spacing:-.02em}
 #d-rpmBox.hot b{color:#e4002b}
 .dash #d-fuelBox b{color:light-dark(#178a3e,#4cd27a)}
 .dash .actions button{border-radius:14px;border:0;box-shadow:0 4px 14px light-dark(rgba(30,60,110,.12),rgba(0,0,0,.4))}
@@ -129,7 +134,7 @@ footer{font-size:13px;color:var(--grey)}
  .dash{min-height:100vh;padding-top:10px;padding-bottom:10px}
  .dash .dgrid{grid-template-columns:1.25fr repeat(3,minmax(0,1fr))}
  .dash .dgrid .big{grid-column:1;grid-row:1/span 3}
- .dash .dgrid .big b{font-size:clamp(90px,17vw,240px)}
+ .dash .dgrid .big b{font-size:min(clamp(90px,17vw,240px),40cqw)}
  .dash .dgrid b{font-size:clamp(30px,5.2vw,64px)}
  .dash .cnote{font-size:12px}
 }
