@@ -122,7 +122,8 @@ footer{font-size:13px;color:var(--grey)}
 /* numbers always fit their card */
 .dash .dgrid>div{container-type:inline-size;overflow:hidden}
 .dash .dgrid>div b{font-size:min(clamp(30px,5.2vw,64px),27cqw)}
-.dash .dgrid>.big b{font-size:min(clamp(84px,17vw,240px),40cqw);letter-spacing:-.02em}
+.dash .dgrid>.big b{font-size:min(clamp(110px,22vw,312px),56cqw);letter-spacing:-.02em}
+.dash .dgrid>.big[data-d="3"] b{font-size:min(clamp(110px,22vw,312px),40cqw)}
 #d-rpmBox.hot b{color:#e4002b}
 .dash #d-fuelBox b{color:light-dark(#178a3e,#4cd27a)}
 .dash .actions button{border-radius:14px;border:0;box-shadow:0 4px 14px light-dark(rgba(30,60,110,.12),rgba(0,0,0,.4))}
@@ -134,7 +135,8 @@ footer{font-size:13px;color:var(--grey)}
  .dash{min-height:100vh;padding-top:10px;padding-bottom:10px}
  .dash .dgrid{grid-template-columns:1.25fr repeat(3,minmax(0,1fr))}
  .dash .dgrid .big{grid-column:1;grid-row:1/span 3}
- .dash .dgrid .big b{font-size:min(clamp(90px,17vw,240px),40cqw)}
+ .dash .dgrid .big b{font-size:min(clamp(117px,22vw,312px),56cqw)}
+ .dash .dgrid .big[data-d="3"] b{font-size:min(clamp(117px,22vw,312px),40cqw)}
  .dash .dgrid b{font-size:clamp(30px,5.2vw,64px)}
  .dash .cnote{font-size:12px}
 }
@@ -650,7 +652,7 @@ function updateLive() {
   if (S.series.lambda && !S.series.o2) { $('#l-o2').textContent = 'Lambda (wideband)'; set('#v-o2', last('lambda'), 3); } else set('#v-o2', last('o2'), 2);
   const e = S.econ || {}, rpmNow = last('rpm'), mapNow = last('map');
   const spNow = last('speed') || 0, ten = Math.round(spNow / 10) * 10; document.querySelector('.dgrid .big').classList.toggle('mile', ten >= 60 && Math.abs(spNow - ten) <= 1);
-  $('#d-speed').textContent = fmt(spNow, 0); $('#d-rpm').textContent = fmt(rpmNow, 0); $('#d-rpmBox').className = rpmNow > 2500 ? 'hot' : ''; $('#d-map').textContent = fmt(mapNow, 0);
+  $('#d-speed').textContent = fmt(spNow, 0); document.querySelector('.dgrid .big').dataset.d = String(Math.round(spNow)).length; $('#d-rpm').textContent = fmt(rpmNow, 0); $('#d-rpmBox').className = rpmNow > 2500 ? 'hot' : ''; $('#d-map').textContent = fmt(mapNow, 0);
   $('#d-mapBox').className = mapNow != null && rpmNow > 400 && mapNow >= 85 ? 'bad' : '';
   $('#d-load').textContent = fmt(last('load'), 0);
   const ectNow = last('ect'); $('#d-ect').textContent = fmt(ectNow, 0); $('#d-ectBox').className = ectNow != null && ectNow >= 105 ? 'bad' : '';
