@@ -169,7 +169,7 @@ footer{font-size:13px;color:var(--grey)}
   </div>
   <p class="cnote" style="margin:12px 0 0">Mini averages, every 30 seconds (newest first):</p>
   <ul class="segs" id="segs"><li>none yet</li></ul>
-  <div class="actions"><button id="bDrive">Connect &amp; drive</button><button id="bFull" class="ghost">Full screen</button><button id="bInstall" class="ghost" hidden>Install app (works offline)</button><button id="bDriveStop" class="stop" hidden>Stop &amp; show report</button><button id="bTripReset" class="ghost">Reset trip</button></div>
+  <div class="actions"><button id="bDrive">Connect &amp; drive</button><button id="bFull" class="ghost">Full screen</button><button id="bTheme" class="ghost">Night mode</button><button id="bInstall" class="ghost" hidden>Install app (works offline)</button><button id="bDriveStop" class="stop" hidden>Stop &amp; show report</button><button id="bTripReset" class="ghost">Reset trip</button></div>
   <p class="cnote">Average km/L = total distance ÷ total fuel since the last trip reset. Fuel is estimated from RPM, manifold pressure, air temperature and fuel trims (this car has no fuel-flow sensor), so expect roughly ±15%. They are only right once the MAP sensor reads properly. Keep Chrome open on this page for best results; if the link drops it reconnects by itself and the trip carries on. Scroll down for the full diagnostic test.</p>
 </div></section>
 <header class="band top"><div class="wrap">
@@ -1620,6 +1620,12 @@ $('#bResetGo').addEventListener('click', async () => {
 });
 $('#bStop').addEventListener('click', () => { stopFlag = true; ui.log('Stopping…'); });
 $('#bDrive').addEventListener('click', () => runSession('drive'));
+const setTheme = t => { if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
+  const dark = t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  $('#bTheme').textContent = dark ? 'Day mode' : 'Night mode'; try { drawSpd(); if (S) updateLive(); } catch (e) {} };
+let themePref = null; try { themePref = localStorage.getItem('obdTheme'); } catch (e) {}
+setTheme(themePref);
+$('#bTheme').addEventListener('click', () => { const cur = document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'), next = cur === 'dark' ? 'light' : 'dark'; try { localStorage.setItem('obdTheme', next); } catch (e) {} setTheme(next); });
 $('#bFull').addEventListener('click', async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else { await document.documentElement.requestFullscreen(); $('#dash').scrollIntoView(); } } catch (e) { ui.log('Full screen not allowed here', 'bad'); } });
 let installEvt = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('#bInstall').hidden = false; });
