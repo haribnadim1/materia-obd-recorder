@@ -1,5 +1,5 @@
 // Offline cache for the OBD dashboard. Bump VERSION to force an update.
-const VERSION = 'obd-v1';
+const VERSION = 'obd-v2';
 const CORE = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png',
   'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'];
 self.addEventListener('install', e => {
