@@ -3,6 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0e0e0e">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <title>Materia OBD Recorder</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -101,7 +105,17 @@ footer{font-size:13px;color:var(--grey)}
 .dgrid span{display:block;font-size:14px;color:var(--grey);margin-top:4px}
 .dgrid .big{grid-column:1/-1}.dgrid .big b{font-size:clamp(84px,26vw,150px)}
 .dgrid .bad b{color:var(--red)}
-.dgrid .big b{color:light-dark(#1a8fd6,#5bc0f5)}
+.dgrid .big b{color:light-dark(#1a8fd6,#5bc0f5);transition:color .15s}
+.dgrid .big.mile b{color:#ff8a1f}
+@media (orientation:landscape) and (min-width:640px){
+ .dash{min-height:100vh;padding-top:10px;padding-bottom:10px}
+ .dash .dgrid{grid-template-columns:1.25fr repeat(3,minmax(0,1fr))}
+ .dash .dgrid .big{grid-column:1;grid-row:1/span 3;display:flex;flex-direction:column;justify-content:center;border-right:1px solid var(--line)}
+ .dash .dgrid .big b{font-size:clamp(90px,17vw,240px)}
+ .dash .dgrid div:not(.big){padding-left:14px}
+ .dash .dgrid b{font-size:clamp(30px,5.2vw,64px)}
+ .dash .cnote{font-size:12px}
+}
 #d-fuelBox b,#d-curBox b,#d-avgBox b{color:light-dark(#a07800,#e0b83a)}
 #d-ectBox b{color:light-dark(#1f8a3a,#4cc46a)}
 #d-ectBox.bad b{color:var(--red)}
@@ -133,7 +147,7 @@ footer{font-size:13px;color:var(--grey)}
   </div>
   <p class="cnote" style="margin:12px 0 0">Mini averages, every 30 seconds (newest first):</p>
   <ul class="segs" id="segs"><li>none yet</li></ul>
-  <div class="actions"><button id="bDrive">Connect &amp; drive</button><button id="bDriveStop" class="stop" hidden>Stop &amp; show report</button><button id="bTripReset" class="ghost">Reset trip</button></div>
+  <div class="actions"><button id="bDrive">Connect &amp; drive</button><button id="bFull" class="ghost">Full screen</button><button id="bInstall" class="ghost" hidden>Install app (works offline)</button><button id="bDriveStop" class="stop" hidden>Stop &amp; show report</button><button id="bTripReset" class="ghost">Reset trip</button></div>
   <p class="cnote">Average km/L = total distance ÷ total fuel since the last trip reset. Fuel is estimated from RPM, manifold pressure, air temperature and fuel trims (this car has no fuel-flow sensor), so expect roughly ±15%. They are only right once the MAP sensor reads properly. Keep Chrome open on this page for best results; if the link drops it reconnects by itself and the trip carries on. Scroll down for the full diagnostic test.</p>
 </div></section>
 <header class="band top"><div class="wrap">
@@ -613,7 +627,8 @@ function updateLive() {
   set('#v-map', last('map'), 0); set('#v-volt', last('volt'), 1);
   if (S.series.lambda && !S.series.o2) { $('#l-o2').textContent = 'Lambda (wideband)'; set('#v-o2', last('lambda'), 3); } else set('#v-o2', last('o2'), 2);
   const e = S.econ || {}, rpmNow = last('rpm'), mapNow = last('map');
-  $('#d-speed').textContent = fmt(last('speed') || 0, 0); $('#d-rpm').textContent = fmt(rpmNow, 0); $('#d-map').textContent = fmt(mapNow, 0);
+  const spNow = last('speed') || 0, ten = Math.round(spNow / 10) * 10; document.querySelector('.dgrid .big').classList.toggle('mile', ten >= 60 && Math.abs(spNow - ten) <= 1);
+  $('#d-speed').textContent = fmt(spNow, 0); $('#d-rpm').textContent = fmt(rpmNow, 0); $('#d-map').textContent = fmt(mapNow, 0);
   $('#d-mapBox').className = mapNow != null && rpmNow > 400 && mapNow >= 85 ? 'bad' : '';
   $('#d-load').textContent = fmt(last('load'), 0);
   const ectNow = last('ect'); $('#d-ect').textContent = fmt(ectNow, 0); $('#d-ectBox').className = ectNow != null && ectNow >= 105 ? 'bad' : '';
@@ -1583,6 +1598,11 @@ $('#bResetGo').addEventListener('click', async () => {
 });
 $('#bStop').addEventListener('click', () => { stopFlag = true; ui.log('Stopping…'); });
 $('#bDrive').addEventListener('click', () => runSession('drive'));
+$('#bFull').addEventListener('click', async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else { await document.documentElement.requestFullscreen(); $('#dash').scrollIntoView(); } } catch (e) { ui.log('Full screen not allowed here', 'bad'); } });
+let installEvt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('#bInstall').hidden = false; });
+$('#bInstall').addEventListener('click', async () => { if (!installEvt) return; installEvt.prompt(); try { await installEvt.userChoice; } catch (e) {} installEvt = null; $('#bInstall').hidden = true; });
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 $('#bSpdReset').addEventListener('click', () => { GB = {start: Date.now(), bins: {}}; drawSpd(); });
 setInterval(drawSpd, 5000);
 const spdRO = new ResizeObserver(() => drawSpd()); spdRO.observe($('#spdCv').parentElement);
