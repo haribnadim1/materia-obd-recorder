@@ -171,7 +171,7 @@ footer{font-size:13px;color:var(--grey)}
   </div>
   <p class="cnote" style="margin:12px 0 0">Mini averages, every 30 seconds (newest first):</p>
   <ul class="segs" id="segs"><li>none yet</li></ul>
-  <div class="actions"><button id="bDrive">Connect &amp; drive</button><button id="bFull" class="ghost">Full screen</button><button id="bTheme" class="ghost">Night mode</button><button id="bInstall" class="ghost" hidden>Install app (works offline)</button><button id="bDriveStop" class="stop" hidden>Stop &amp; show report</button><button id="bTripReset" class="ghost">Reset trip</button></div>
+  <div class="actions"><button id="bDrive">Connect &amp; drive</button><button id="bFull" class="ghost">Full screen</button><button id="bTheme" class="ghost">Night mode</button><button id="bSmooth" class="ghost">Smooth audio: On</button><button id="bInstall" class="ghost" hidden>Install app (works offline)</button><button id="bDriveStop" class="stop" hidden>Stop &amp; show report</button><button id="bTripReset" class="ghost">Reset trip</button></div>
   <p class="cnote">Average km/L = total distance ÷ total fuel since the last trip reset. Fuel is estimated from RPM, manifold pressure, air temperature and fuel trims (this car has no fuel-flow sensor), so expect roughly ±15%. They are only right once the MAP sensor reads properly. Keep Chrome open on this page for best results; if the link drops it reconnects by itself and the trip carries on. Scroll down for the full diagnostic test.</p>
 </div></section>
 <header class="band top"><div class="wrap">
@@ -543,6 +543,16 @@ class ELM {
     this.chain = p.then(() => {}, () => {});
     return p;
   }
+  async pidMulti(pids) {
+    const RL = {'03': 2, '04': 1, '05': 1, '06': 1, '07': 1, '0B': 1, '0C': 2, '0D': 1, '0E': 1, '0F': 1, '10': 2, '11': 1, '14': 2, '15': 2, '24': 4, '2F': 1, '33': 1, '34': 4, '44': 2, '46': 1};
+    const r = await this.cmd('01' + pids.join(''), 3000), out = {};
+    for (const f of joinFrames(hexLines(r.lines))) {
+      if (!f.startsWith('41')) continue;
+      let i = 2;
+      while (i + 2 <= f.length) { const pid = f.substr(i, 2), n = RL[pid]; if (!n || !pids.includes(pid)) break; out[pid] = hexBytes(f.substr(i + 2, n * 2)); i += 2 + n * 2; }
+    }
+    return out;
+  }
   async pid01(pid) {
     const r = await this.cmd('01' + pid + (this.useOne ? '1' : ''), this.slow ? 4000 : 2000);
     for (const f of joinFrames(hexLines(r.lines))) if (f.startsWith('41' + pid)) { (this.raw = this.raw || {})[pid] = f; return hexBytes(f.slice(4)); }
@@ -756,6 +766,7 @@ async function initElm() {
     throw new Error(!t || /UNABLE|NO DATA|ERROR|STOPPED|SEARCHING/i.test(t) ? 'The car did not answer. Switch the ignition ON (dash lights lit) and try again.' : 'Unexpected reply from adapter: ' + t);
   }
   const dpn = ((await elm.cmd('ATDPN', 2000)).lines[0] || '').replace(/^A/, '');
+  if (S.kind === 'drive' && SMOOTH) { if (/^[68]$/.test(dpn)) await elm.cmd('ATSH7E0', 2000); else if (/^[79]$/.test(dpn)) await elm.cmd('ATSHDA10F1', 2000); else elm.multiOk = false; }
   elm.isCAN = /^[6-9]$/.test(dpn); elm.slow = /^[3-5]$/.test(dpn);
   S.meta.protocol = ((await elm.cmd('ATDP', 2000)).lines[0] || 'Unknown').replace(/^AUTO,\s*/i, '');
   if (elm.isCAN) { const t = await elm.cmd('01001', 2000); elm.useOne = hexLines(t.lines).some(l => l.startsWith('4100')); }
@@ -805,10 +816,28 @@ async function recordLoop() {
     const waiting = S.engineStart == null, nearStart = !waiting && now - S.engineStart < 20;
     const list = waiting ? ['0C'].concat(cycle % 5 === 0 ? ['05', '0F', '0B'].filter(sup) : []) : [...fast];
     if (!waiting) { if (cycle % 2 === 0) list.push(...med); if (cycle % 5 === 0) list.push(...slow); }
+    if (S.kind === 'drive' && SMOOTH && elm.multiOk !== false && !waiting) {
+      const groups = [['0D', '0C', '0B', '05', '04', '06'].filter(sup)];
+      if (cycle % 3 === 0) groups.push(['07', '03', '0F', '11'].filter(sup));
+      try {
+        for (const g of groups) {
+          if (!g.length) continue;
+          const res = await elm.pidMulti(g), t = clock() - S.t0;
+          if (!Object.keys(res).length) { elm.multiFail = (elm.multiFail || 0) + 1; if (elm.multiFail >= 3) { elm.multiOk = false; ui.log('Adapter cannot batch requests: using slow single requests instead'); } continue; }
+          elm.multiFail = 0; S.lastOk = performance.now();
+          for (const [p, b] of Object.entries(res)) if (b.length >= PIDS[p].l) addSample(PIDS[p].k, t, PIDS[p].f(b));
+        }
+      } catch (e) { S.lost = true; continue; }
+      if (cycle % 20 === 0) { const v = parseFloat(((await elm.cmd('ATRV', 1500).catch(() => ({lines: []}))).lines[0] || '')); if (isFinite(v)) addSample('volt', clock() - S.t0, v); }
+      econStep(); cycle++;
+      if (performance.now() - lastUi > 350) { lastUi = performance.now(); updateLive(); }
+      await sleep(700);
+      continue;
+    }
     for (const p of list) {
       if (stopFlag) break;
       let b = null;
-      try { b = await elm.pid01(p); } catch (e) { if (S.kind !== 'drive') throw e; S.lost = true; break; }
+      try { b = await elm.pid01(p); if (S.kind === 'drive' && SMOOTH) await sleep(200); } catch (e) { if (S.kind !== 'drive') throw e; S.lost = true; break; }
       if (!b || b.length < PIDS[p].l) continue;
       S.lastOk = performance.now();
       const t = clock() - S.t0, v = PIDS[p].f(b);
@@ -1622,6 +1651,10 @@ $('#bResetGo').addEventListener('click', async () => {
 });
 $('#bStop').addEventListener('click', () => { stopFlag = true; ui.log('Stopping…'); });
 $('#bDrive').addEventListener('click', () => runSession('drive'));
+let SMOOTH = true; try { SMOOTH = localStorage.getItem('obdSmooth') !== '0'; } catch (e) {}
+const showSmooth = () => { $('#bSmooth').textContent = 'Smooth audio: ' + (SMOOTH ? 'On' : 'Off'); };
+showSmooth();
+$('#bSmooth').addEventListener('click', () => { SMOOTH = !SMOOTH; try { localStorage.setItem('obdSmooth', SMOOTH ? '1' : '0'); } catch (e) {} showSmooth(); ui.log(SMOOTH ? 'Smooth audio on: fewer Bluetooth requests (reconnect to apply fully)' : 'Smooth audio off: fastest updates', 'ok'); });
 const setTheme = t => { if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
   const dark = t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
   $('#bTheme').textContent = dark ? 'Day mode' : 'Night mode'; try { drawSpd(); if (S) updateLive(); } catch (e) {} };
