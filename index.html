@@ -800,8 +800,8 @@ async function readDiagnostics() {
 async function recordLoop() {
   const sup = p => S.sup.includes(p);
   const o2pid = sup('14') ? '14' : sup('34') ? '34' : sup('24') ? '24' : null;
-  const fast = (S.kind === 'drive' ? ['0D', '0C', '0B'] : ['0C', '06', o2pid, '0B']).filter(p => p && sup(p));
-  const med = (S.kind === 'drive' ? ['06', '07', '05', '04', '03'] : ['07', '11', '0D', '03']).filter(sup);
+  const fast = (S.kind === 'drive' ? ['0D', '05', '0C', '0B'] : ['0C', '06', o2pid, '0B']).filter(p => p && sup(p));
+  const med = (S.kind === 'drive' ? ['06', '07', '04', '03'] : ['07', '11', '0D', '03']).filter(sup);
   const slow = ['05', '0F', '04', '0E', '15', '44', '10', '2F'].filter(sup);
   S.t0 = clock(); S.lastOk = performance.now(); S.engineStart = S.meta.runningAtConnect ? 0 : null;
   await requestWake();
@@ -817,8 +817,8 @@ async function recordLoop() {
     const list = waiting ? ['0C'].concat(cycle % 5 === 0 ? ['05', '0F', '0B'].filter(sup) : []) : [...fast];
     if (!waiting) { if (cycle % 2 === 0) list.push(...med); if (cycle % 5 === 0) list.push(...slow); }
     if (S.kind === 'drive' && SMOOTH && elm.multiOk !== false && !waiting) {
-      const groups = [['0D', '0C', '0B', '05', '04', '06'].filter(sup)];
-      if (cycle % 3 === 0) groups.push(['07', '03', '0F', '11'].filter(sup));
+      const groups = [cycle % 3 === 0 ? ['0D', '05', '0C', '0B', '04', '06'].filter(sup) : ['0D', '05', '0C'].filter(sup)];
+      if (cycle % 9 === 0) groups.push(['07', '03', '0F', '11'].filter(sup));
       try {
         for (const g of groups) {
           if (!g.length) continue;
@@ -830,8 +830,8 @@ async function recordLoop() {
       } catch (e) { S.lost = true; continue; }
       if (cycle % 20 === 0) { const v = parseFloat(((await elm.cmd('ATRV', 1500).catch(() => ({lines: []}))).lines[0] || '')); if (isFinite(v)) addSample('volt', clock() - S.t0, v); }
       econStep(); cycle++;
-      if (performance.now() - lastUi > 350) { lastUi = performance.now(); updateLive(); }
-      await sleep(700);
+      if (performance.now() - lastUi > 200) { lastUi = performance.now(); updateLive(); }
+      await sleep(300);
       continue;
     }
     for (const p of list) {
