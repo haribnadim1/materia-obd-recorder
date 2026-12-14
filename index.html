@@ -158,6 +158,7 @@ footer{font-size:13px;color:var(--grey)}
 <body>
 <section class="band dash" id="dash"><div class="wrap">
   <div class="dhead"><b>Drive</b><span id="dState">Not connected</span></div>
+  <div id="dAgo" style="font-size:12px;color:var(--grey);text-align:right;margin:-2px 0 4px">No data yet</div>
   <div class="dgrid">
     <div class="big"><b id="d-speed">0</b><span>Speed km/h</span></div>
     <div id="d-curBox"><b id="d-cur">–</b><span id="d-curL">Now km/L (last 30 s)</span></div>
@@ -767,12 +768,18 @@ async function initElm() {
     throw new Error(!t || /UNABLE|NO DATA|ERROR|STOPPED|SEARCHING/i.test(t) ? 'The car did not answer. Switch the ignition ON (dash lights lit) and try again.' : 'Unexpected reply from adapter: ' + t);
   }
   const dpn = ((await elm.cmd('ATDPN', 2000)).lines[0] || '').replace(/^A/, '');
-  if (S.kind === 'drive' && SMOOTH) { transport.preferWWR = true; if (/^[68]$/.test(dpn)) await elm.cmd('ATSH7E0', 2000); else if (/^[79]$/.test(dpn)) await elm.cmd('ATSHDA10F1', 2000); else elm.multiOk = false; }
+  elm.dpn = dpn;
   elm.isCAN = /^[6-9]$/.test(dpn); elm.slow = /^[3-5]$/.test(dpn);
   S.meta.protocol = ((await elm.cmd('ATDP', 2000)).lines[0] || 'Unknown').replace(/^AUTO,\s*/i, '');
   if (elm.isCAN) { const t = await elm.cmd('01001', 2000); elm.useOne = hexLines(t.lines).some(l => l.startsWith('4100')); }
   S.sup = [...await elm.supported()];
   ui.log('Protocol: ' + S.meta.protocol + ', ' + S.sup.length + ' live values supported', 'ok');
+  if (S.kind === 'drive' && SMOOTH) {
+    elm.multiOk = false;
+    if (elm.isCAN) { try { const t = await elm.pidMulti(['0C', '0D']); elm.multiOk = !!(t['0C'] && t['0C'].length === 2 && t['0D']); } catch (e) {} }
+    ui.log(elm.multiOk ? 'Smooth audio: batched requests working' : 'Smooth audio: this car needs single requests (still using lighter writes)', 'ok');
+    transport.preferWWR = true;
+  }
 }
 async function readDiagnostics() {
   ui.phase('Reading fault codes…');
@@ -804,7 +811,7 @@ async function recordLoop() {
   const fast = (S.kind === 'drive' ? ['0D', '05', '0C', '0B'] : ['0C', '06', o2pid, '0B']).filter(p => p && sup(p));
   const med = (S.kind === 'drive' ? ['06', '07', '04', '03'] : ['07', '11', '0D', '03']).filter(sup);
   const slow = ['05', '0F', '04', '0E', '15', '44', '10', '2F'].filter(sup);
-  S.t0 = clock(); S.lastOk = performance.now(); S.engineStart = S.meta.runningAtConnect ? 0 : null;
+  S.t0 = clock(); S.lastOk = performance.now(); S.lastWall = Date.now(); S.engineStart = S.meta.runningAtConnect ? 0 : null;
   await requestWake();
   if (S.engineStart == null) { ui.phase('Start the engine now'); ui.log('Waiting for the engine to start…', 'ok'); if (transport.startEngineSoon) transport.startEngineSoon(); }
   else ui.phase('Recording… keep this screen open');
@@ -812,7 +819,7 @@ async function recordLoop() {
   while (!stopFlag) {
     const now = clock() - S.t0;
     if (S.engineStart != null && now - S.engineStart >= S.meta.durationS) break;
-    if (S.kind === 'drive' && (S.lost || performance.now() - (S.lastOk || performance.now()) > 12000)) { S.lost = true; await reconnectDrive(); S.lastOk = performance.now(); continue; }
+    if (S.kind === 'drive' && (S.lost || performance.now() - (S.lastOk || performance.now()) > 12000)) { S.lost = true; await reconnectDrive(); S.lastOk = performance.now(); S.lastWall = Date.now(); continue; }
     if (S.kind !== 'drive' && S.engineStart == null && now > 600) { ui.log('Engine not started within 10 minutes: stopping', 'bad'); break; }
     const waiting = S.engineStart == null, nearStart = !waiting && now - S.engineStart < 20;
     const list = waiting ? ['0C'].concat(cycle % 5 === 0 ? ['05', '0F', '0B'].filter(sup) : []) : [...fast];
@@ -825,7 +832,7 @@ async function recordLoop() {
           if (!g.length) continue;
           const res = await elm.pidMulti(g), t = clock() - S.t0;
           if (!Object.keys(res).length) { elm.multiFail = (elm.multiFail || 0) + 1; if (elm.multiFail >= 3) { elm.multiOk = false; ui.log('Adapter cannot batch requests: using slow single requests instead'); } continue; }
-          elm.multiFail = 0; S.lastOk = performance.now();
+          elm.multiFail = 0; S.lastOk = performance.now(); S.lastWall = Date.now();
           for (const [p, b] of Object.entries(res)) if (b.length >= PIDS[p].l) addSample(PIDS[p].k, t, PIDS[p].f(b));
         }
       } catch (e) { S.lost = true; continue; }
@@ -840,7 +847,7 @@ async function recordLoop() {
       let b = null;
       try { b = await elm.pid01(p); if (S.kind === 'drive' && SMOOTH) await sleep(200); } catch (e) { if (S.kind !== 'drive') throw e; S.lost = true; break; }
       if (!b || b.length < PIDS[p].l) continue;
-      S.lastOk = performance.now();
+      S.lastOk = performance.now(); S.lastWall = Date.now();
       const t = clock() - S.t0, v = PIDS[p].f(b);
       addSample(PIDS[p].k, t, v);
       if (p === '0C' && S.engineStart == null && v > 400) { S.engineStart = t; ui.log('Engine start detected, recording ' + mmss(S.meta.durationS), 'ok'); ui.phase('Recording… keep this screen open'); }
@@ -1652,6 +1659,12 @@ $('#bResetGo').addEventListener('click', async () => {
 });
 $('#bStop').addEventListener('click', () => { stopFlag = true; ui.log('Stopping…'); });
 $('#bDrive').addEventListener('click', () => runSession('drive'));
+const AGO = () => {
+  if (!S || !S.lastWall) return 'No data yet';
+  const sec = Math.round((Date.now() - S.lastWall) / 1000);
+  return 'Last updated ' + (sec < 3 ? 'just now' : sec < 60 ? sec + ' s ago' : Math.floor(sec / 60) + ' min ago');
+};
+setInterval(() => { const el = $('#dAgo'); if (el) el.textContent = AGO(); }, 1000);
 let SMOOTH = true; try { SMOOTH = localStorage.getItem('obdSmooth') !== '0'; } catch (e) {}
 const showSmooth = () => { $('#bSmooth').textContent = 'Smooth audio: ' + (SMOOTH ? 'On' : 'Off'); };
 showSmooth();
