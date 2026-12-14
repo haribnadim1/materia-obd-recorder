@@ -419,7 +419,8 @@ class BleTransport {
     const data = new TextEncoder().encode(str), p = this.tx.properties;
     for (let i = 0; i < data.length; i += 20) {
       const chunk = data.slice(i, i + 20);
-      if (p.write && this.tx.writeValueWithResponse) await this.tx.writeValueWithResponse(chunk);
+      if (this.preferWWR && p.writeWithoutResponse && this.tx.writeValueWithoutResponse) await this.tx.writeValueWithoutResponse(chunk);
+      else if (p.write && this.tx.writeValueWithResponse) await this.tx.writeValueWithResponse(chunk);
       else if (p.writeWithoutResponse && this.tx.writeValueWithoutResponse) await this.tx.writeValueWithoutResponse(chunk);
       else await this.tx.writeValue(chunk);
     }
@@ -520,7 +521,7 @@ const decodeDTC = w => { const n = parseInt(w[0], 16); return 'PCBU'[n >> 2] + (
 
 class ELM {
   constructor(t) {
-    this.t = t; this.buf = ''; this.pend = null; this.chain = Promise.resolve(); this.isCAN = false; this.useOne = false; this.sup = new Set();
+    this.t = t; this.wwrMiss = 0; this.buf = ''; this.pend = null; this.chain = Promise.resolve(); this.isCAN = false; this.useOne = false; this.sup = new Set();
     t.onData = s => {
       this.buf += s;
       if (this.pend && this.buf.indexOf('>') >= 0) { const p = this.pend; this.pend = null; clearTimeout(p.tm); const out = this.buf; this.buf = ''; p.res({text: out, timeout: false}); }
@@ -534,7 +535,7 @@ class ELM {
       this.pend = p;
       Promise.resolve(this.t.write(c + '\r')).catch(e => { if (this.pend === p) { this.pend = null; clearTimeout(p.tm); rej(e); } });
     }).then(async r => {
-      if (r.timeout) { await sleep(250); this.buf = ''; }
+      if (r.timeout) { await sleep(250); this.buf = ''; if (this.t.preferWWR && ++this.wwrMiss >= 3) { this.t.preferWWR = false; ui.log('Adapter drops fast writes: using confirmed writes'); } } else this.wwrMiss = 0;
       const cu = c.toUpperCase().replace(/\s/g, '');
       const lines = r.text.replace(/\0/g, '').replace(/>/g, '').split(/[\r\n]+/).map(s => s.trim()).filter(s => s && s.toUpperCase().replace(/\s/g, '') !== cu);
       return {lines, timeout: r.timeout};
@@ -766,7 +767,7 @@ async function initElm() {
     throw new Error(!t || /UNABLE|NO DATA|ERROR|STOPPED|SEARCHING/i.test(t) ? 'The car did not answer. Switch the ignition ON (dash lights lit) and try again.' : 'Unexpected reply from adapter: ' + t);
   }
   const dpn = ((await elm.cmd('ATDPN', 2000)).lines[0] || '').replace(/^A/, '');
-  if (S.kind === 'drive' && SMOOTH) { if (/^[68]$/.test(dpn)) await elm.cmd('ATSH7E0', 2000); else if (/^[79]$/.test(dpn)) await elm.cmd('ATSHDA10F1', 2000); else elm.multiOk = false; }
+  if (S.kind === 'drive' && SMOOTH) { transport.preferWWR = true; if (/^[68]$/.test(dpn)) await elm.cmd('ATSH7E0', 2000); else if (/^[79]$/.test(dpn)) await elm.cmd('ATSHDA10F1', 2000); else elm.multiOk = false; }
   elm.isCAN = /^[6-9]$/.test(dpn); elm.slow = /^[3-5]$/.test(dpn);
   S.meta.protocol = ((await elm.cmd('ATDP', 2000)).lines[0] || 'Unknown').replace(/^AUTO,\s*/i, '');
   if (elm.isCAN) { const t = await elm.cmd('01001', 2000); elm.useOne = hexLines(t.lines).some(l => l.startsWith('4100')); }
@@ -817,8 +818,8 @@ async function recordLoop() {
     const list = waiting ? ['0C'].concat(cycle % 5 === 0 ? ['05', '0F', '0B'].filter(sup) : []) : [...fast];
     if (!waiting) { if (cycle % 2 === 0) list.push(...med); if (cycle % 5 === 0) list.push(...slow); }
     if (S.kind === 'drive' && SMOOTH && elm.multiOk !== false && !waiting) {
-      const groups = [cycle % 3 === 0 ? ['0D', '05', '0C', '0B', '04', '06'].filter(sup) : ['0D', '05', '0C'].filter(sup)];
-      if (cycle % 9 === 0) groups.push(['07', '03', '0F', '11'].filter(sup));
+      const groups = [['0D', '05', '0C', '0B', '04', '06'].filter(sup)];
+      if (cycle % 3 === 0) groups.push(['07', '03', '0F', '11'].filter(sup));
       try {
         for (const g of groups) {
           if (!g.length) continue;
@@ -831,7 +832,7 @@ async function recordLoop() {
       if (cycle % 20 === 0) { const v = parseFloat(((await elm.cmd('ATRV', 1500).catch(() => ({lines: []}))).lines[0] || '')); if (isFinite(v)) addSample('volt', clock() - S.t0, v); }
       econStep(); cycle++;
       if (performance.now() - lastUi > 200) { lastUi = performance.now(); updateLive(); }
-      await sleep(300);
+      await sleep(120);
       continue;
     }
     for (const p of list) {
