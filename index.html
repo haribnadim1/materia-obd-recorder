@@ -144,6 +144,9 @@ footer{font-size:13px;color:var(--grey)}
 #d-ectBox b{color:light-dark(#1f8a3a,#4cc46a)}
 #d-ectBox.bad b{color:var(--red)}
 #d-loadBox b{color:light-dark(#111,#ffffff)}
+#d-voltBox b{color:light-dark(#1f8a3a,#4cc46a)}
+#d-voltBox.warn b{color:#ff9a1f}
+#d-voltBox.bad b{color:var(--red)}
 .dte-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px}
 .dte-row button{min-height:36px;padding:0 12px;font-size:14px}
 .dte-row input{width:5.5em;min-height:36px;margin:0;padding:4px 8px;display:inline-block}
@@ -169,6 +172,7 @@ footer{font-size:13px;color:var(--grey)}
     <div id="d-fuelBox"><b id="d-fuel">0.00</b><span>Fuel used L</span></div>
     <div id="d-ectBox"><b id="d-ect">–</b><span>Coolant °C</span></div>
     <div id="d-loadBox"><b id="d-load">–</b><span>Engine load %</span></div>
+    <div id="d-voltBox"><b id="d-volt">–</b><span id="d-voltL">Battery V (13.5–14.8 charging)</span></div>
   </div>
   <p class="cnote" style="margin:12px 0 0">Mini averages, every 30 seconds (newest first):</p>
   <ul class="segs" id="segs"><li>none yet</li></ul>
@@ -667,6 +671,8 @@ function updateLive() {
   $('#d-speed').textContent = fmt(spNow, 0); document.querySelector('.dgrid .big').dataset.d = String(Math.round(spNow)).length; $('#d-rpm').textContent = fmt(rpmNow, 0); $('#d-rpmBox').className = rpmNow > 2500 ? 'hot' : ''; $('#d-map').textContent = fmt(mapNow, 0);
   $('#d-mapBox').className = mapNow != null && rpmNow > 400 && mapNow >= 85 ? 'bad' : '';
   $('#d-load').textContent = fmt(last('load'), 0);
+  const vNow = last('volt'); $('#d-volt').textContent = fmt(vNow, 1);
+  $('#d-voltBox').className = vNow == null ? '' : rpmNow > 400 ? (vNow < 13.0 || vNow > 15 ? 'bad' : vNow < 13.5 ? 'warn' : '') : (vNow < 12.0 ? 'bad' : vNow < 12.4 ? 'warn' : '');
   const ectNow = last('ect'); $('#d-ect').textContent = fmt(ectNow, 0); $('#d-ectBox').className = ectNow != null && ectNow >= 105 ? 'bad' : '';
   $('#d-dist').textContent = fmt(e.dist || 0, e.dist >= 100 ? 0 : 1); $('#d-fuel').textContent = fmt(e.fuel || 0, 2);
   $('#d-avg').textContent = e.dist > 0.2 && e.fuel > 0 ? fmt(e.dist / e.fuel, 1) : '–';
@@ -836,7 +842,7 @@ async function recordLoop() {
           for (const [p, b] of Object.entries(res)) if (b.length >= PIDS[p].l) addSample(PIDS[p].k, t, PIDS[p].f(b));
         }
       } catch (e) { S.lost = true; continue; }
-      if (cycle % 20 === 0) { const v = parseFloat(((await elm.cmd('ATRV', 1500).catch(() => ({lines: []}))).lines[0] || '')); if (isFinite(v)) addSample('volt', clock() - S.t0, v); }
+      if (cycle % 6 === 0) { const v = parseFloat(((await elm.cmd('ATRV', 1500).catch(() => ({lines: []}))).lines[0] || '')); if (isFinite(v)) addSample('volt', clock() - S.t0, v); }
       econStep(); cycle++;
       if (performance.now() - lastUi > 200) { lastUi = performance.now(); updateLive(); }
       await sleep(120);
@@ -853,7 +859,7 @@ async function recordLoop() {
       if (p === '0C' && S.engineStart == null && v > 400) { S.engineStart = t; ui.log('Engine start detected, recording ' + mmss(S.meta.durationS), 'ok'); ui.phase('Recording… keep this screen open'); }
     }
     if (S.lost) continue;
-    if (waiting || (nearStart && cycle % 2 === 0) || cycle % 10 === 0) { const v = parseFloat(((await elm.cmd('ATRV', 1500).catch(() => ({lines: []}))).lines[0] || '')); if (isFinite(v)) addSample('volt', clock() - S.t0, v); }
+    if (waiting || (nearStart && cycle % 2 === 0) || cycle % (S.kind === 'drive' ? 6 : 10) === 0) { const v = parseFloat(((await elm.cmd('ATRV', 1500).catch(() => ({lines: []}))).lines[0] || '')); if (isFinite(v)) addSample('volt', clock() - S.t0, v); }
     econStep();
     cycle++;
     if (performance.now() - lastUi > 350) { lastUi = performance.now(); updateLive(); }
