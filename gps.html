@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>GPS Speed</title>
+<link rel="manifest" href="manifest-gps.json">
+<meta name="theme-color" content="#000000">
+<style>
+html,body{margin:0;height:100%;background:#000;color:#fff;font-family:system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
+#app{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;container-type:size}
+#spd{font-weight:800;line-height:1;letter-spacing:-.03em;font-size:min(70cqw,78cqh);font-variant-numeric:tabular-nums;background:linear-gradient(180deg,#5cc8ff,#1e6bff);-webkit-background-clip:text;background-clip:text;color:transparent}
+#spd.alert{background:linear-gradient(180deg,#ffb04d,#ff6a00);-webkit-background-clip:text;background-clip:text}
+#unit{font-size:min(6cqw,9cqh);color:#9aa6b8;margin-top:-2%}
+#st{position:fixed;left:0;right:0;bottom:calc(10px + env(safe-area-inset-bottom));text-align:center;font-size:14px;color:#6b7686}
+#st.bad{color:#ff6b6b}
+a{position:fixed;top:10px;right:14px;font-size:13px;color:#4f5b6d;text-decoration:none}
+</style></head><body>
+<div id="app"><div id="spd">0</div><div id="unit">km/h · GPS</div></div>
+<a href="./">OBD dashboard</a>
+<div id="st">Waiting for GPS… (allow location)</div>
+<script>
+const spd = document.getElementById('spd'), st = document.getElementById('st');
+let lastFix = 0, wl = null, prev = null;
+function show(kmh) {
+  const s = Math.max(0, Math.round(kmh));
+  spd.textContent = s;
+  spd.classList.toggle('alert', s >= 100 || (s >= 59 && Math.abs(s - Math.round(s / 10) * 10) <= 1));
+}
+function hav(a, b) {
+  const R = 6371000, r = Math.PI / 180, dLa = (b.lat - a.lat) * r, dLo = (b.lon - a.lon) * r;
+  const x = Math.sin(dLa / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLo / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(x));
+}
+function onPos(p) {
+  const c = p.coords, now = Date.now();
+  let v = c.speed;                                    // m/s from the GPS chip
+  if (v == null || !isFinite(v)) {                    // some units don't report it: work it out from movement
+    const cur = {lat: c.latitude, lon: c.longitude, t: p.timestamp};
+    v = prev && cur.t > prev.t ? hav(prev, cur) / ((cur.t - prev.t) / 1000) : 0;
+    prev = cur;
+  }
+  let kmh = v * 3.6;
+  if (kmh < 2) kmh = 0;                               // GPS drift while stopped
+  show(kmh); lastFix = now;
+  st.className = ''; st.textContent = 'GPS OK · accuracy ' + Math.round(c.accuracy || 0) + ' m';
+}
+function onErr(e) {
+  st.className = 'bad';
+  st.textContent = e.code === 1 ? 'Location is blocked: allow it for this app in Settings' : 'No GPS signal yet… keep the car outside or wait a minute';
+}
+if (!navigator.geolocation) { st.className = 'bad'; st.textContent = 'This browser has no GPS'; }
+else navigator.geolocation.watchPosition(onPos, onErr, {enableHighAccuracy: true, maximumAge: 0, timeout: 15000});
+setInterval(() => { if (lastFix && Date.now() - lastFix > 5000) { show(0); st.className = 'bad'; st.textContent = 'GPS signal lost…'; } }, 1000);
+async function wake() { try { wl = await navigator.wakeLock.request('screen'); } catch (e) {} }
+wake(); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wake(); });
+document.addEventListener('click', () => { if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); else document.exitFullscreen(); });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script></body></html>

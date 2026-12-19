@@ -1,6 +1,6 @@
 // Offline cache for the OBD dashboard. Bump VERSION to force an update.
-const VERSION = 'obd-v10';
-const CORE = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png',
+const VERSION = 'obd-v11';
+const CORE = ['./', './index.html', './gps.html', './manifest.json', './manifest-gps.json', './icon-192.png', './icon-512.png',
   'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => Promise.all(CORE.map(u => c.add(new Request(u, {mode: u.startsWith('http') ? 'cors' : 'same-origin'})).catch(() => {})))).then(() => self.skipWaiting()));
@@ -13,9 +13,10 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   // Page itself: try the network first so updates arrive, fall back to the cached copy offline.
-  if (req.mode === 'navigate' || (url.origin === location.origin && url.pathname.endsWith('/index.html'))) {
-    e.respondWith(fetch(req).then(r => { const copy = r.clone(); caches.open(VERSION).then(c => c.put('./index.html', copy)); return r; })
-      .catch(() => caches.match('./index.html').then(r => r || caches.match('./'))));
+  if (req.mode === 'navigate' || (url.origin === location.origin && /\/(index|gps)\.html$/.test(url.pathname))) {
+    const home = /gps\.html$/.test(url.pathname) ? './gps.html' : './index.html';
+    e.respondWith(fetch(req).then(r => { const copy = r.clone(); caches.open(VERSION).then(c => c.put(home, copy)); return r; })
+      .catch(() => caches.match(home).then(r => r || caches.match('./'))));
     return;
   }
   // Everything else (library, fonts, icons): cache first, then network, and keep a copy.
