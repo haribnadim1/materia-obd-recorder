@@ -122,6 +122,8 @@ footer{font-size:13px;color:var(--grey)}
 /* numbers always fit their card */
 .dash .dgrid>div{container-type:inline-size;overflow:hidden}
 .dash .dgrid>div b{font-size:min(clamp(30px,5.2vw,64px),27cqw)}
+@font-face{font-family:'Digi';font-weight:800;src:url(data:font/woff2;base64,d09GMgABAAAAAAS0AA8AAAAAChQAAARbAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGyAcKgZgP1NUQVQqAFARCAqJOIciATYCJAM8CyAABCAFhDAHIAwHG9oHEdWj8UD8PIwdFjnhmZVIGb88N+nX5faD5/m8f3/tfZKHsORFUvC+VwCz9hO6qeARqNnXtEICIE964f9+XYdU3mwS0iE5wvnDK06/36yIRTLJm8dMKSL+EPH0EyoZSuEI0WSudasrZWszZzJGxyysYk2SXi6pgm9fjAAODWiE9B84fCRlWABpCgCEEtEMnS1487kP36YOEM5xS78xTbBBf9dHgWHqdHmagjzJ3PstCNAbAODvHP9gttI6U81cTX3MVa4CAqD99SjQBEUQyhCgBgI0QD955dUPBUARALFNEwAUMEANTNDrLLoDDmUoShu6NKmeqZam0Jp25rr02JU7l+4hOMxcDxdBAKkQQIE3enlNkCLIZgDAAgAMgiCoUJpDOC5Qs7S0rE1Xz2rR2A+aVq2aCezzQ93fD58W892ZI67/x6FT6LcnDzreI+L/MVHMs/KK9/s4XDG9nSdcy4XCd/BXCfLdBMeJI97iU9vg260nH3O/He+GuL8f3i7i2tKg7hKOOBSaVGPxapY/80U8ecVVF4eXxRWyZGBCgmyC/OhTArC4zhE8BHqb9pEK+GvAF9tQSgkqK03JdzPrT5ghleH3batrabU4XFq+mLvjEz4Bi7VR+BJSmnacKQGp/KiyLthW7BERH6kKjW174jtR/2hxHPW5aUl8s9vixZFPdsecP2gCT2rBZBYv4rm4XZT/ubehK86ko3ShVvzOdfO0QscK+AzQsdjDm70k6p1/J55tgd5RhIB/vrhQZEd8452okLTULH7X76agm5PpJqM/atZ8vwAqk24Mn5bE15+JR3vNumiVepOiZ3pH0VK2sm7L97smf//X88nz617oy+nV7GGkVBZbawX8z1hhye5iwcR9p955Ue/8O4inRoWolgQoNmSw7y1uv+XfCgHK+U487TTYfxEp/lq5xlit4AA9NGO2J/vi688068cAmVptzrvfzK1e3OaazOEfn1mYy7SJp94aKiHO0IL50yEN2CpfiNX7sDM7f+UrFSarP2jWzG329zsmxc/0zsdL4g6eiTfsl2fGSpYyZxREPg2a/bvJ0JHiPIWuV0imJ3S4TPJw4vhmAARQ+n5z8s/Jz4Tdr5cZ8y/AfuO3B7jUeMTY9JLWs31zHihBARD48dHZzwBw9x+D0K4eyjVqmL50kV8Q05Mupisd9DwlJmclXXQcxvRd3p1K/qaj2nTTneovIUDICGy6Y9FvUQQo530MYqkpuAGNJuS4QVMCqUczdJVmrRaMZlNPnqeWkJMv6QQ8mQWTr60my+hHlNXcKCE7SONkAx/J4N5g1TVlAY+R0IyEHT70nSybFmy6Q13V7qJIKJC8H9CQlHnU/hfLGBI9K3lUJi11fBhp7PACH2pZMzAK10tQTuyG8gX4rrNV/iQr3JLjMjmg6FhmNAm/KL4JRU0axh9NbH+7i/GX/dEtoIL/Uk2rkkmf9RPA/+IvpxoArCe3dBpp/iZJf1pl/QUAAA==) format('woff2')}
+.dash .dgrid b,#gpsSpd{font-family:'Digi',system-ui,sans-serif;font-weight:800;font-variant-numeric:tabular-nums}
 .dash .dgrid>.big b{font-size:min(clamp(110px,22vw,312px),56cqw);letter-spacing:-.02em}
 .dash .dgrid>.big[data-d="3"] b{font-size:min(clamp(110px,22vw,312px),40cqw)}
 #d-rpmBox.hot b{color:#e4002b}
@@ -669,6 +671,22 @@ function setBusy(b) {
   $('#bDrive').disabled = b || !btOK; $('#bDriveStop').hidden = !(b && S && S.kind === 'drive');
 }
 const last = k => { const d = S && S.series[k]; return d && d.length ? d[d.length - 1][1] : null; };
+/* butter-smooth speed: the shown number eases toward the newest reading every animation frame */
+const SPD = {dash: 0, gps: 0};
+(function () {
+  let sd = 0, sg = 0, nd = -1, ng = -1, lt = performance.now();
+  const bigEl = () => document.querySelector('.dgrid .big'), dEl = () => document.getElementById('d-speed'), gEl = () => document.getElementById('gpsSpd');
+  function tick(t) {
+    const k = 1 - Math.exp(-Math.min(100, t - lt) / 1000 * 6); lt = t;
+    sd += (SPD.dash - sd) * k; if (Math.abs(SPD.dash - sd) < .05) sd = SPD.dash;
+    sg += (SPD.gps - sg) * k; if (Math.abs(SPD.gps - sg) < .05) sg = SPD.gps;
+    const a = Math.round(sd), c = Math.round(sg);
+    if (a !== nd) { nd = a; dEl().textContent = a; bigEl().dataset.d = String(a).length; }
+    if (c !== ng) { ng = c; const e = gEl(); e.textContent = c; e.classList.toggle('alert', c >= 100 || (c >= 59 && Math.abs(c - Math.round(c / 10) * 10) <= 1)); }
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+})();
 function updateLive() {
   if (!S) return;
   const set = (id, v, d) => { $(id).textContent = fmt(v, d).replace(/^-/, '\u2212'); };
@@ -677,7 +695,7 @@ function updateLive() {
   if (S.series.lambda && !S.series.o2) { $('#l-o2').textContent = 'Lambda (wideband)'; set('#v-o2', last('lambda'), 3); } else set('#v-o2', last('o2'), 2);
   const e = S.econ || {}, rpmNow = last('rpm'), mapNow = last('map');
   const spNow = last('speed') || 0, ten = Math.round(spNow / 10) * 10; document.querySelector('.dgrid .big').classList.toggle('mile', ten >= 60 && Math.abs(spNow - ten) <= 1);
-  $('#d-speed').textContent = fmt(spNow, 0); document.querySelector('.dgrid .big').dataset.d = String(Math.round(spNow)).length; $('#d-rpm').textContent = fmt(rpmNow, 0); $('#d-rpmBox').className = rpmNow > 2500 ? 'hot' : ''; $('#d-map').textContent = fmt(mapNow, 0);
+  SPD.dash = spNow; $('#d-rpm').textContent = fmt(rpmNow, 0); $('#d-rpmBox').className = rpmNow > 2500 ? 'hot' : ''; $('#d-map').textContent = fmt(mapNow, 0);
   $('#d-mapBox').className = mapNow != null && rpmNow > 400 && mapNow >= 85 ? 'bad' : '';
   $('#d-load').textContent = fmt(last('load'), 0);
   const vNow = last('volt'); $('#d-volt').textContent = fmt(vNow, 1);
@@ -1693,7 +1711,7 @@ $('#bTheme').addEventListener('click', () => { const cur = document.documentElem
 (function () {
   let wid = null, lastFix = 0, prev = null, tm = null;
   const ov = $('#gpsOv'), sp = $('#gpsSpd'), st = $('#gpsSt');
-  const show = k => { const n = Math.max(0, Math.round(k)); sp.textContent = n; sp.classList.toggle('alert', n >= 100 || (n >= 59 && Math.abs(n - Math.round(n / 10) * 10) <= 1)); };
+  const show = k => { SPD.gps = Math.max(0, k); };
   const hav = (a, b) => { const r = Math.PI / 180, x = Math.sin((b.lat - a.lat) * r / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin((b.lon - a.lon) * r / 2) ** 2; return 12742000 * Math.asin(Math.sqrt(x)); };
   function onPos(p) {
     const c = p.coords; let v = c.speed;
