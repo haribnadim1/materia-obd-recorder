@@ -144,6 +144,14 @@ footer{font-size:13px;color:var(--grey)}
 #d-ectBox b{color:light-dark(#1f8a3a,#4cc46a)}
 #d-ectBox.bad b{color:var(--red)}
 #d-loadBox b{color:light-dark(#111,#ffffff)}
+.dash .actions button.gpsbtn{background:#ffd400;color:#111;font-size:1.3em;font-weight:800;padding:16px 26px}
+#gpsOv{position:fixed;inset:0;z-index:999;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;container-type:size}
+#gpsOv[hidden]{display:none}
+#gpsSpd{font-weight:800;line-height:1;letter-spacing:-.03em;font-size:min(70cqw,78cqh);font-variant-numeric:tabular-nums;background:linear-gradient(180deg,#5cc8ff,#1e6bff);-webkit-background-clip:text;background-clip:text;color:transparent}
+#gpsSpd.alert{background:linear-gradient(180deg,#ffb04d,#ff6a00);-webkit-background-clip:text;background-clip:text}
+#gpsU{font-size:min(6cqw,9cqh);color:#9aa6b8}
+#gpsSt{position:absolute;left:0;right:0;bottom:10px;text-align:center;font-size:14px;color:#6b7686}
+#gpsX{position:absolute;top:12px;right:14px;background:#ffd400;color:#111;border:0;border-radius:12px;padding:12px 20px;font-size:16px;font-weight:700}
 #d-voltBox b{color:light-dark(#1f8a3a,#4cc46a)}
 #d-voltBox.warn b{color:#ff9a1f}
 #d-voltBox.bad b{color:var(--red)}
@@ -159,8 +167,9 @@ footer{font-size:13px;color:var(--grey)}
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
+<div id="gpsOv" hidden><button id="gpsX">Exit GPS mode</button><div id="gpsSpd">0</div><div id="gpsU">km/h · GPS</div><div id="gpsSt"></div></div>
 <section class="band dash" id="dash"><div class="wrap">
-  <div class="dhead"><b>Drive <a href="gps.html" style="font-size:13px;font-weight:400">· GPS speed page</a></b><span id="dState">Not connected</span></div>
+  <div class="dhead"><b>Drive</b><span id="dState">Not connected</span></div>
   <div id="dAgo" style="font-size:12px;color:var(--grey);text-align:right;margin:-2px 0 4px">No data yet</div>
   <div class="dgrid">
     <div class="big"><b id="d-speed">0</b><span>Speed km/h</span></div>
@@ -176,7 +185,7 @@ footer{font-size:13px;color:var(--grey)}
   </div>
   <p class="cnote" style="margin:12px 0 0">Mini averages, every 30 seconds (newest first):</p>
   <ul class="segs" id="segs"><li>none yet</li></ul>
-  <div class="actions"><button id="bDrive">Connect &amp; drive</button><button id="bFull" class="ghost">Full screen</button><button id="bTheme" class="ghost">Night mode</button><button id="bSmooth" class="ghost">Smooth audio: On</button><button id="bInstall" class="ghost" hidden>Install app (works offline)</button><button id="bDriveStop" class="stop" hidden>Stop &amp; show report</button><button id="bTripReset" class="ghost">Reset trip</button></div>
+  <div class="actions"><button id="bDrive">Connect &amp; drive</button><button id="bGps" class="gpsbtn">GPS mode</button><button id="bFull" class="ghost">Full screen</button><button id="bTheme" class="ghost">Night mode</button><button id="bSmooth" class="ghost">Smooth audio: On</button><button id="bInstall" class="ghost" hidden>Install app (works offline)</button><button id="bDriveStop" class="stop" hidden>Stop &amp; show report</button><button id="bTripReset" class="ghost">Reset trip</button></div>
   <p class="cnote">Average km/L = total distance ÷ total fuel since the last trip reset. Fuel is estimated from RPM, manifold pressure, air temperature and fuel trims (this car has no fuel-flow sensor), so expect roughly ±15%. They are only right once the MAP sensor reads properly. Keep Chrome open on this page for best results; if the link drops it reconnects by itself and the trip carries on. Scroll down for the full diagnostic test.</p>
 </div></section>
 <header class="band top"><div class="wrap">
@@ -1681,6 +1690,26 @@ const setTheme = t => { if (t) document.documentElement.dataset.theme = t; else 
 let themePref = null; try { themePref = localStorage.getItem('obdTheme'); } catch (e) {}
 setTheme(themePref);
 $('#bTheme').addEventListener('click', () => { const cur = document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'), next = cur === 'dark' ? 'light' : 'dark'; try { localStorage.setItem('obdTheme', next); } catch (e) {} setTheme(next); });
+(function () {
+  let wid = null, lastFix = 0, prev = null, tm = null;
+  const ov = $('#gpsOv'), sp = $('#gpsSpd'), st = $('#gpsSt');
+  const show = k => { const n = Math.max(0, Math.round(k)); sp.textContent = n; sp.classList.toggle('alert', n >= 100 || (n >= 59 && Math.abs(n - Math.round(n / 10) * 10) <= 1)); };
+  const hav = (a, b) => { const r = Math.PI / 180, x = Math.sin((b.lat - a.lat) * r / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin((b.lon - a.lon) * r / 2) ** 2; return 12742000 * Math.asin(Math.sqrt(x)); };
+  function onPos(p) {
+    const c = p.coords; let v = c.speed;
+    if (v == null || !isFinite(v)) { const cur = {lat: c.latitude, lon: c.longitude, t: p.timestamp}; v = prev && cur.t > prev.t ? hav(prev, cur) / ((cur.t - prev.t) / 1000) : 0; prev = cur; }
+    let k = v * 3.6; if (k < 2) k = 0;
+    show(k); lastFix = Date.now(); st.style.color = ''; st.textContent = 'GPS OK, accuracy ' + Math.round(c.accuracy || 0) + ' m';
+  }
+  function onErr(e) { st.style.color = '#ff6b6b'; st.textContent = e.code === 1 ? 'Location is blocked: allow it for Chrome in Android settings' : 'No GPS signal yet…'; }
+  $('#bGps').addEventListener('click', () => {
+    if (!navigator.geolocation) { alert('No GPS in this browser'); return; }
+    ov.hidden = false; show(0); lastFix = 0; prev = null; st.style.color = ''; st.textContent = 'Waiting for GPS… (allow location)';
+    wid = navigator.geolocation.watchPosition(onPos, onErr, {enableHighAccuracy: true, maximumAge: 0, timeout: 15000});
+    tm = setInterval(() => { if (lastFix && Date.now() - lastFix > 5000) { show(0); st.style.color = '#ff6b6b'; st.textContent = 'GPS signal lost…'; } }, 1000);
+  });
+  $('#gpsX').addEventListener('click', () => { ov.hidden = true; if (wid != null) navigator.geolocation.clearWatch(wid); wid = null; clearInterval(tm); });
+})();
 $('#bFull').addEventListener('click', async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else { await document.documentElement.requestFullscreen(); $('#dash').scrollIntoView(); } } catch (e) { ui.log('Full screen not allowed here', 'bad'); } });
 let installEvt = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('#bInstall').hidden = false; });
