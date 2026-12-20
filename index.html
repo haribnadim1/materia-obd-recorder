@@ -147,12 +147,13 @@ footer{font-size:13px;color:var(--grey)}
 #d-ectBox.bad b{color:var(--red)}
 #d-loadBox b{color:light-dark(#111,#ffffff)}
 .dash .actions button.gpsbtn:not(.ghost):not(.stop){background:#ffd400;color:#111;font-size:1.3em;font-weight:800;padding:16px 26px}
-#gpsOv{position:fixed;inset:0;z-index:999;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;container-type:size}
+#gpsOv{position:fixed;inset:0;z-index:999;background:light-dark(#fff,#000);display:flex;flex-direction:column;align-items:center;justify-content:center;container-type:size}
 #gpsOv[hidden]{display:none}
 #gpsSpd{font-weight:800;line-height:1;letter-spacing:-.03em;font-size:min(70cqw,78cqh);font-variant-numeric:tabular-nums;background:linear-gradient(180deg,#a66dff 0%,#8450f7 32%,#4f26e8 58%,#2c5cf5 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
 #gpsSpd.alert{background:linear-gradient(180deg,#ffb04d,#ff6a00);-webkit-background-clip:text;background-clip:text}
-#gpsU{font-size:min(6cqw,9cqh);color:#9aa6b8}
-#gpsSt{position:absolute;left:0;right:0;bottom:10px;text-align:center;font-size:14px;color:#6b7686}
+#gpsU{font-size:min(6cqw,9cqh);color:light-dark(#4a5568,#9aa6b8)}
+#gpsT{position:absolute;top:12px;left:14px;background:light-dark(#111,#fff);color:light-dark(#fff,#111);border:0;border-radius:12px;padding:12px 20px;font-size:16px;font-weight:700}
+#gpsSt{position:absolute;left:0;right:0;bottom:10px;text-align:center;font-size:14px;color:light-dark(#4a5568,#6b7686)}
 #gpsX{position:absolute;top:12px;right:14px;background:#ffd400;color:#111;border:0;border-radius:12px;padding:12px 20px;font-size:16px;font-weight:700}
 #d-voltBox b{color:light-dark(#1f8a3a,#4cc46a)}
 #d-voltBox.warn b{color:#ff9a1f}
@@ -169,7 +170,7 @@ footer{font-size:13px;color:var(--grey)}
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
-<div id="gpsOv" hidden><button id="gpsX">Exit GPS mode</button><div id="gpsSpd">0</div><div id="gpsU">km/h · GPS</div><div id="gpsSt"></div></div>
+<div id="gpsOv" hidden><button id="gpsT">Day / Night</button><button id="gpsX">Exit GPS mode</button><div id="gpsSpd">0</div><div id="gpsU">km/h · GPS</div><div id="gpsSt"></div></div>
 <section class="band dash" id="dash"><div class="wrap">
   <div class="dhead"><b>Drive</b><span id="dState">Not connected</span></div>
   <div id="dAgo" style="font-size:12px;color:var(--grey);text-align:right;margin:-2px 0 4px">No data yet</div>
@@ -1738,6 +1739,7 @@ $('#bTheme').addEventListener('click', () => { const cur = document.documentElem
     wid = navigator.geolocation.watchPosition(onPos, onErr, {enableHighAccuracy: true, maximumAge: 0, timeout: 15000});
     tm = setInterval(() => { if (lastFix && Date.now() - lastFix > 5000) { show(0); st.style.color = '#ff6b6b'; st.textContent = 'GPS signal lost…'; } }, 1000);
   });
+  $('#gpsT').addEventListener('click', () => $('#bTheme').click());
   $('#gpsX').addEventListener('click', () => { ov.hidden = true; if (wid != null) navigator.geolocation.clearWatch(wid); wid = null; clearInterval(tm); });
 })();
 $('#bFull').addEventListener('click', async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else { await document.documentElement.requestFullscreen(); $('#dash').scrollIntoView(); } } catch (e) { ui.log('Full screen not allowed here', 'bad'); } });
