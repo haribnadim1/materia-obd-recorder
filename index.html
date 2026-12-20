@@ -672,14 +672,14 @@ function setBusy(b) {
 }
 const last = k => { const d = S && S.series[k]; return d && d.length ? d[d.length - 1][1] : null; };
 /* butter-smooth speed: the shown number eases toward the newest reading every animation frame */
-const SPD = {dash: 0, gps: 0};
+const OBDSPD = {v: 0, t: 0}, SPD = {dash: 0, gps: 0}, SPD_BUF = 2, spBuf = v => v > 0 ? v + SPD_BUF : 0; // shown speed carries a hidden safety margin
 (function () {
   let sd = 0, sg = 0, nd = -1, ng = -1, lt = performance.now();
   const bigEl = () => document.querySelector('.dgrid .big'), dEl = () => document.getElementById('d-speed'), gEl = () => document.getElementById('gpsSpd');
   function tick(t) {
-    const k = 1 - Math.exp(-Math.min(100, t - lt) / 1000 * 6); lt = t;
+    const dts = Math.min(100, t - lt) / 1000, k = 1 - Math.exp(-dts * 9), kg = 1 - Math.exp(-dts * 28); lt = t;
     sd += (SPD.dash - sd) * k; if (Math.abs(SPD.dash - sd) < .05) sd = SPD.dash;
-    sg += (SPD.gps - sg) * k; if (Math.abs(SPD.gps - sg) < .05) sg = SPD.gps;
+    sg += (SPD.gps - sg) * kg; if (Math.abs(SPD.gps - sg) < .05) sg = SPD.gps;
     const a = Math.round(sd), c = Math.round(sg);
     if (a !== nd) { nd = a; dEl().textContent = a; bigEl().dataset.d = String(a).length; }
     if (c !== ng) { ng = c; const e = gEl(); e.textContent = c; e.classList.toggle('alert', c >= 100 || (c >= 59 && Math.abs(c - Math.round(c / 10) * 10) <= 1)); }
@@ -694,7 +694,7 @@ function updateLive() {
   set('#v-map', last('map'), 0); set('#v-volt', last('volt'), 1);
   if (S.series.lambda && !S.series.o2) { $('#l-o2').textContent = 'Lambda (wideband)'; set('#v-o2', last('lambda'), 3); } else set('#v-o2', last('o2'), 2);
   const e = S.econ || {}, rpmNow = last('rpm'), mapNow = last('map');
-  const spNow = last('speed') || 0, ten = Math.round(spNow / 10) * 10; document.querySelector('.dgrid .big').classList.toggle('mile', ten >= 60 && Math.abs(spNow - ten) <= 1);
+  const spNow = spBuf(last('speed') || 0), ten = Math.round(spNow / 10) * 10; document.querySelector('.dgrid .big').classList.toggle('mile', ten >= 60 && Math.abs(spNow - ten) <= 1);
   SPD.dash = spNow; $('#d-rpm').textContent = fmt(rpmNow, 0); $('#d-rpmBox').className = rpmNow > 2500 ? 'hot' : ''; $('#d-map').textContent = fmt(mapNow, 0);
   $('#d-mapBox').className = mapNow != null && rpmNow > 400 && mapNow >= 85 ? 'bad' : '';
   $('#d-load').textContent = fmt(last('load'), 0);
@@ -858,21 +858,22 @@ async function recordLoop() {
     const list = waiting ? ['0C'].concat(cycle % 5 === 0 ? ['05', '0F', '0B'].filter(sup) : []) : [...fast];
     if (!waiting) { if (cycle % 2 === 0) list.push(...med); if (cycle % 5 === 0) list.push(...slow); }
     if (S.kind === 'drive' && SMOOTH && elm.multiOk !== false && !waiting) {
-      const groups = [['0D', '05', '0C', '0B', '04', '06'].filter(sup)];
-      if (cycle % 3 === 0) groups.push(['07', '03', '0F', '11'].filter(sup));
+      const groups = [['0D', '0C'].filter(sup)];          // speed + RPM every round for a fast readout
+      if (cycle % 2 === 0) groups.push(['05', '0B', '04', '06'].filter(sup));
+      if (cycle % 6 === 0) groups.push(['07', '03', '0F', '11'].filter(sup));
       try {
         for (const g of groups) {
           if (!g.length) continue;
           const res = await elm.pidMulti(g), t = clock() - S.t0;
           if (!Object.keys(res).length) { elm.multiFail = (elm.multiFail || 0) + 1; if (elm.multiFail >= 3) { elm.multiOk = false; ui.log('Adapter cannot batch requests: using slow single requests instead'); } continue; }
           elm.multiFail = 0; S.lastOk = performance.now(); S.lastWall = Date.now();
-          for (const [p, b] of Object.entries(res)) if (b.length >= PIDS[p].l) addSample(PIDS[p].k, t, PIDS[p].f(b));
+          for (const [p, b] of Object.entries(res)) if (b.length >= PIDS[p].l) { const val = PIDS[p].f(b); addSample(PIDS[p].k, t, val); if (p === '0D') { SPD.dash = spBuf(val); OBDSPD.v = val; OBDSPD.t = performance.now(); } }
         }
       } catch (e) { S.lost = true; continue; }
-      if (cycle % 6 === 0) { const v = parseFloat(((await elm.cmd('ATRV', 1500).catch(() => ({lines: []}))).lines[0] || '')); if (isFinite(v)) addSample('volt', clock() - S.t0, v); }
+      if (cycle % 12 === 0) { const v = parseFloat(((await elm.cmd('ATRV', 1500).catch(() => ({lines: []}))).lines[0] || '')); if (isFinite(v)) addSample('volt', clock() - S.t0, v); }
       econStep(); cycle++;
       if (performance.now() - lastUi > 200) { lastUi = performance.now(); updateLive(); }
-      await sleep(120);
+      await sleep(30);
       continue;
     }
     for (const p of list) {
@@ -1711,18 +1712,29 @@ $('#bTheme').addEventListener('click', () => { const cur = document.documentElem
 (function () {
   let wid = null, lastFix = 0, prev = null, tm = null;
   const ov = $('#gpsOv'), sp = $('#gpsSpd'), st = $('#gpsSt');
-  const show = k => { SPD.gps = Math.max(0, k); };
+  let cur = {v: 0, t: 0}, prevF = null, acc = 0;
+  const show = k => { cur = {v: Math.max(0, k), t: performance.now()}; acc = 0; };
+  // new GPS fix: remember speed and how fast it was changing, so the display runs ahead of the ~1 update per second
+  const fix = k => { const t = performance.now(); prevF = cur; cur = {v: k, t}; const dt = (t - prevF.t) / 1000; acc = prevF.t && dt > .25 && dt < 3 ? Math.max(-25, Math.min(25, (k - prevF.v) / dt)) * .7 : 0; };
+  const loop = () => {
+    if (ov.hidden) return;
+    const now = performance.now();
+    if (now - OBDSPD.t < 2000) { SPD.gps = spBuf(OBDSPD.v); if (st.dataset.src !== 'obd') { st.dataset.src = 'obd'; st.style.color = ''; st.textContent = 'Speed from the car (OBD): fast and exact'; } }
+    else { st.dataset.src = ''; let pr = cur.v + acc * Math.min(1.2, (now - cur.t) / 1000); if (cur.v === 0) pr = 0; SPD.gps = spBuf(Math.max(0, pr)); }
+    requestAnimationFrame(loop);
+  };
   const hav = (a, b) => { const r = Math.PI / 180, x = Math.sin((b.lat - a.lat) * r / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin((b.lon - a.lon) * r / 2) ** 2; return 12742000 * Math.asin(Math.sqrt(x)); };
   function onPos(p) {
     const c = p.coords; let v = c.speed;
     if (v == null || !isFinite(v)) { const cur = {lat: c.latitude, lon: c.longitude, t: p.timestamp}; v = prev && cur.t > prev.t ? hav(prev, cur) / ((cur.t - prev.t) / 1000) : 0; prev = cur; }
     let k = v * 3.6; if (k < 2) k = 0;
-    show(k); lastFix = Date.now(); st.style.color = ''; st.textContent = 'GPS OK, accuracy ' + Math.round(c.accuracy || 0) + ' m';
+    fix(k); lastFix = Date.now(); if (st.dataset.src !== 'obd') { st.style.color = ''; st.textContent = 'GPS OK, accuracy ' + Math.round(c.accuracy || 0) + ' m'; }
   }
   function onErr(e) { st.style.color = '#ff6b6b'; st.textContent = e.code === 1 ? 'Location is blocked: allow it for Chrome in Android settings' : 'No GPS signal yet…'; }
   $('#bGps').addEventListener('click', () => {
     if (!navigator.geolocation) { alert('No GPS in this browser'); return; }
     ov.hidden = false; show(0); lastFix = 0; prev = null; st.style.color = ''; st.textContent = 'Waiting for GPS… (allow location)';
+    loop();
     wid = navigator.geolocation.watchPosition(onPos, onErr, {enableHighAccuracy: true, maximumAge: 0, timeout: 15000});
     tm = setInterval(() => { if (lastFix && Date.now() - lastFix > 5000) { show(0); st.style.color = '#ff6b6b'; st.textContent = 'GPS signal lost…'; } }, 1000);
   });
