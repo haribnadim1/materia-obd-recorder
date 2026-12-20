@@ -12,11 +12,6 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
 <style>
-/* VOICE: workshop test sheet, clinical, direct, phone-first
-   IDEA: a garage job card / dyno printout with big hanging numerals
-   PICTURE: the live readout panel and recording strip is the picture
-   COLOUR and TYPE: white, black ink, signal red accent, one grey; Archivo wide 800 + Archivo
-   LAYOUT: strict left edge, thick top rule, steps stacked, readouts in a grid */
 :root{color-scheme:light dark;--bg:light-dark(#fff,#000);--ink:light-dark(#111,#f1f1f1);--grey:light-dark(#686868,#a0a0a0);--line:light-dark(#dcdcdc,#2e2e2e);--soft:light-dark(#f4f4f4,#0a0a0a);--red:#e4002b;--amber:light-dark(#9a5600,#f0a43a)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -103,10 +98,8 @@ footer{font-size:13px;color:var(--grey)}
 .dgrid div{padding:10px 8px 12px 0;border-bottom:1px solid var(--line)}
 .dgrid b{display:block;font-stretch:112%;font-weight:800;font-size:clamp(36px,10vw,64px);line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
 .dgrid span{display:block;font-size:14px;color:var(--grey);margin-top:4px}
-.dgrid .big{grid-column:1/-1}.dgrid .big b{font-size:clamp(84px,26vw,150px)}
+.dgrid .big{grid-column:1/-1}
 .dgrid .bad b{color:var(--red)}
-.dgrid .big b{color:light-dark(#1a8fd6,#5bc0f5);transition:color .15s}
-.dgrid .big.mile b{color:#ff8a1f}
 /* card-style drive dashboard */
 .dash{border-top:0;background:light-dark(linear-gradient(160deg,#f6f9fc,#e6edf6),#000)}
 .dash .dhead b{font-size:26px}
@@ -139,7 +132,6 @@ footer{font-size:13px;color:var(--grey)}
  .dash .dgrid .big{grid-column:1;grid-row:1/span 3}
  .dash .dgrid .big b{font-size:calc(min(clamp(117px,22vw,312px),56cqw)*1.35)}
  .dash .dgrid .big[data-d="3"] b{font-size:calc(min(clamp(117px,22vw,312px),40cqw)*1.2)}
- .dash .dgrid b{font-size:clamp(30px,5.2vw,64px)}
  .dash .cnote{font-size:12px}
 }
 #d-fuelBox b,#d-curBox b,#d-avgBox b{color:light-dark(#a07800,#e0b83a)}
@@ -659,7 +651,7 @@ function newSession(kind) {
   const m = readForm();
   return {kind, meta: Object.assign(m, {date: new Date(), demo: kind === 'demo', adapter: '', elm: '', protocol: ''}), sup: [], dtc: null, monitors: null, info: {}, freeze: null, misfire: null, koeo: null, series: {}, engineStart: null, tEnd: 0};
 }
-const addSample = (k, t, v) => { if (v == null || !isFinite(v)) return; (S.series[k] = S.series[k] || []).push([t, v]); };
+const addSample = (k, t, v) => { if (v == null || !isFinite(v)) return; (S.series[k] = S.series[k] || []).push([t, v]); if (k === 'speed') { OBDSPD.v = v; OBDSPD.t = performance.now(); SPD.dash = spBuf(v); } };
 
 /* ---------- UI helpers ---------- */
 const ui = {
@@ -696,7 +688,7 @@ function updateLive() {
   if (S.series.lambda && !S.series.o2) { $('#l-o2').textContent = 'Lambda (wideband)'; set('#v-o2', last('lambda'), 3); } else set('#v-o2', last('o2'), 2);
   const e = S.econ || {}, rpmNow = last('rpm'), mapNow = last('map');
   const spNow = spBuf(last('speed') || 0), ten = Math.round(spNow / 10) * 10; document.querySelector('.dgrid .big').classList.toggle('mile', ten >= 60 && Math.abs(spNow - ten) <= 1);
-  SPD.dash = spNow; $('#d-rpm').textContent = fmt(rpmNow, 0); $('#d-rpmBox').className = rpmNow > 2500 ? 'hot' : ''; $('#d-map').textContent = fmt(mapNow, 0);
+  $('#d-rpm').textContent = fmt(rpmNow, 0); $('#d-rpmBox').className = rpmNow > 2500 ? 'hot' : ''; $('#d-map').textContent = fmt(mapNow, 0);
   $('#d-mapBox').className = mapNow != null && rpmNow > 400 && mapNow >= 85 ? 'bad' : '';
   $('#d-load').textContent = fmt(last('load'), 0);
   const vNow = last('volt'); $('#d-volt').textContent = fmt(vNow, 1);
@@ -743,7 +735,7 @@ function checkBt() {
 
 /* ---------- Main flow ---------- */
 async function requestWake() { try { if ('wakeLock' in navigator) wake = await navigator.wakeLock.request('screen'); } catch (e) {} }
-document.addEventListener('visibilitychange', () => { if (running && document.visibilityState === 'visible') requestWake(); });
+document.addEventListener('visibilitychange', () => { if ((running || !$('#gpsOv').hidden) && document.visibilityState === 'visible') requestWake(); });
 
 async function runSession(kind) {
   if (running) return;
@@ -868,7 +860,7 @@ async function recordLoop() {
           const res = await elm.pidMulti(g), t = clock() - S.t0;
           if (!Object.keys(res).length) { elm.multiFail = (elm.multiFail || 0) + 1; if (elm.multiFail >= 3) { elm.multiOk = false; ui.log('Adapter cannot batch requests: using slow single requests instead'); } continue; }
           elm.multiFail = 0; S.lastOk = performance.now(); S.lastWall = Date.now();
-          for (const [p, b] of Object.entries(res)) if (b.length >= PIDS[p].l) { const val = PIDS[p].f(b); addSample(PIDS[p].k, t, val); if (p === '0D') { SPD.dash = spBuf(val); OBDSPD.v = val; OBDSPD.t = performance.now(); } }
+          for (const [p, b] of Object.entries(res)) if (b.length >= PIDS[p].l) { const val = PIDS[p].f(b); addSample(PIDS[p].k, t, val); }
         }
       } catch (e) { S.lost = true; continue; }
       if (cycle % 12 === 0) { const v = parseFloat(((await elm.cmd('ATRV', 1500).catch(() => ({lines: []}))).lines[0] || '')); if (isFinite(v)) addSample('volt', clock() - S.t0, v); }
@@ -1735,7 +1727,7 @@ $('#bTheme').addEventListener('click', () => { const cur = document.documentElem
   $('#bGps').addEventListener('click', () => {
     if (!navigator.geolocation) { alert('No GPS in this browser'); return; }
     ov.hidden = false; show(0); lastFix = 0; prev = null; st.style.color = ''; st.textContent = 'Waiting for GPS… (allow location)';
-    loop();
+    loop(); requestWake();
     wid = navigator.geolocation.watchPosition(onPos, onErr, {enableHighAccuracy: true, maximumAge: 0, timeout: 15000});
     tm = setInterval(() => { if (lastFix && Date.now() - lastFix > 5000) { show(0); st.style.color = '#ff6b6b'; st.textContent = 'GPS signal lost…'; } }, 1000);
   });
