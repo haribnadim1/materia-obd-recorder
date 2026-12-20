@@ -17,7 +17,7 @@
    PICTURE: the live readout panel and recording strip is the picture
    COLOUR and TYPE: white, black ink, signal red accent, one grey; Archivo wide 800 + Archivo
    LAYOUT: strict left edge, thick top rule, steps stacked, readouts in a grid */
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f1f1f1);--grey:light-dark(#686868,#a0a0a0);--line:light-dark(#dcdcdc,#2e2e2e);--soft:light-dark(#f4f4f4,#171717);--red:#e4002b;--amber:light-dark(#9a5600,#f0a43a)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#000);--ink:light-dark(#111,#f1f1f1);--grey:light-dark(#686868,#a0a0a0);--line:light-dark(#dcdcdc,#2e2e2e);--soft:light-dark(#f4f4f4,#0a0a0a);--red:#e4002b;--amber:light-dark(#9a5600,#f0a43a)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
@@ -108,12 +108,12 @@ footer{font-size:13px;color:var(--grey)}
 .dgrid .big b{color:light-dark(#1a8fd6,#5bc0f5);transition:color .15s}
 .dgrid .big.mile b{color:#ff8a1f}
 /* card-style drive dashboard */
-.dash{border-top:0;background:light-dark(linear-gradient(160deg,#f6f9fc,#e6edf6),linear-gradient(160deg,#141a26,#0b0e15))}
+.dash{border-top:0;background:light-dark(linear-gradient(160deg,#f6f9fc,#e6edf6),#000)}
 .dash .dhead b{font-size:26px}
-.dash .dhead span{background:light-dark(#fff,#1d2433);padding:4px 12px;border-radius:999px;box-shadow:0 2px 8px rgba(20,40,80,.08)}
+.dash .dhead span{background:light-dark(#fff,#0a0a0a);padding:4px 12px;border-radius:999px;box-shadow:0 2px 8px rgba(20,40,80,.08)}
 .dash .dgrid{border-top:0;gap:12px;margin-top:10px}
-.dash .dgrid>div{background:light-dark(#fff,#1b2130);border:0;border-radius:18px;padding:14px 16px;box-shadow:0 6px 20px light-dark(rgba(30,60,110,.10),rgba(0,0,0,.35))}
-.dash .dgrid>.big{background:light-dark(#fff,#1b2130) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 120' preserveAspectRatio='none'%3E%3Cpath d='M0 70 C80 30 160 110 250 60 S360 40 400 55 V120 H0Z' fill='%2366b8ff' fill-opacity='.22'/%3E%3Cpath d='M0 90 C100 60 190 120 280 85 S370 70 400 80 V120 H0Z' fill='%23339cff' fill-opacity='.18'/%3E%3C/svg%3E") bottom/100% 28% no-repeat;display:flex;flex-direction:column;justify-content:center}
+.dash .dgrid>div{background:light-dark(#fff,#0a0a0a);border:1px solid light-dark(transparent,#1e1e1e);border-radius:18px;padding:14px 16px;box-shadow:0 6px 20px light-dark(rgba(30,60,110,.10),rgba(0,0,0,.35))}
+.dash .dgrid>.big{background:light-dark(#fff,#0a0a0a) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 120' preserveAspectRatio='none'%3E%3Cpath d='M0 70 C80 30 160 110 250 60 S360 40 400 55 V120 H0Z' fill='%2366b8ff' fill-opacity='.22'/%3E%3Cpath d='M0 90 C100 60 190 120 280 85 S370 70 400 80 V120 H0Z' fill='%23339cff' fill-opacity='.18'/%3E%3C/svg%3E") bottom/100% 28% no-repeat;display:flex;flex-direction:column;justify-content:center}
 .dash .dgrid .big b{background:linear-gradient(180deg,#a66dff 0%,#8450f7 32%,#4f26e8 58%,#2c5cf5 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
 .dash .dgrid .big.mile b{background:linear-gradient(180deg,#ffb04d,#ff6a00);-webkit-background-clip:text;background-clip:text;color:transparent}
 .dash .dgrid span{color:light-dark(#4a5568,#a8b3c4)}
@@ -130,8 +130,8 @@ footer{font-size:13px;color:var(--grey)}
 .dash #d-fuelBox b{color:light-dark(#178a3e,#4cd27a)}
 .dash .actions button{border-radius:14px;border:0;box-shadow:0 4px 14px light-dark(rgba(30,60,110,.12),rgba(0,0,0,.4))}
 .dash .actions button:not(.ghost):not(.stop){background:linear-gradient(180deg,#2a8cff,#0a5ce0);color:#fff}
-.dash .actions button.ghost{background:light-dark(#fff,#1d2433);color:light-dark(#111,#eee)}
-.dash .segs li{border:0;border-radius:10px;background:light-dark(#fff,#1d2433);box-shadow:0 2px 8px rgba(20,40,80,.08)}
+.dash .actions button.ghost{background:light-dark(#fff,#0a0a0a);color:light-dark(#111,#eee)}
+.dash .segs li{border:0;border-radius:10px;background:light-dark(#fff,#0a0a0a);box-shadow:0 2px 8px rgba(20,40,80,.08)}
 .dash .segs li:first-child{outline:2px solid light-dark(#2a8cff,#5bb4ff)}
 @media (orientation:landscape) and (min-width:640px){
  .dash{min-height:100vh;padding-top:10px;padding-bottom:10px}
