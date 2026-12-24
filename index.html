@@ -1734,6 +1734,8 @@ $('#bTheme').addEventListener('click', () => { const cur = document.documentElem
   $('#gpsT').addEventListener('click', () => $('#bTheme').click());
   $('#gpsX').addEventListener('click', () => { ov.hidden = true; if (wid != null) navigator.geolocation.clearWatch(wid); wid = null; clearInterval(tm); });
 })();
+// opening the page with ?gps=1 (e.g. from MacroDroid at car start) goes straight into GPS mode
+if (/[?&]gps=1\b/.test(location.search)) $('#bGps').click();
 $('#bFull').addEventListener('click', async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else { await document.documentElement.requestFullscreen(); $('#dash').scrollIntoView(); } } catch (e) { ui.log('Full screen not allowed here', 'bad'); } });
 let installEvt = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('#bInstall').hidden = false; });
