@@ -146,6 +146,10 @@ footer{font-size:13px;color:var(--grey)}
 #gpsSpd.alert{background:linear-gradient(180deg,#ffb04d,#ff6a00);-webkit-background-clip:text;background-clip:text}
 #gpsU{font-size:min(6cqw,9cqh);color:light-dark(#4a5568,#9aa6b8)}
 #gpsT{position:absolute;top:12px;left:14px;background:light-dark(#111,#fff);color:light-dark(#fff,#111);border:0;border-radius:12px;padding:12px 20px;font-size:16px;font-weight:700}
+#gpsBar{position:absolute;top:12px;left:14px;display:flex;gap:10px}
+#gpsBar #gpsT{position:static}
+#gpsO{background:linear-gradient(180deg,#2a8cff,#0a5ce0);color:#fff;border:0;border-radius:12px;padding:12px 20px;font-size:16px;font-weight:700}
+#gpsO.on{background:#1f8a3a}
 #gpsSt{position:absolute;left:0;right:0;bottom:10px;text-align:center;font-size:14px;color:light-dark(#4a5568,#6b7686)}
 #gpsX{position:absolute;top:12px;right:14px;background:#ffd400;color:#111;border:0;border-radius:12px;padding:12px 20px;font-size:16px;font-weight:700}
 #d-voltBox b{color:light-dark(#1f8a3a,#4cc46a)}
@@ -163,7 +167,7 @@ footer{font-size:13px;color:var(--grey)}
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
-<div id="gpsOv" hidden><button id="gpsT">Day / Night</button><button id="gpsX">Exit GPS mode</button><div id="gpsSpd">0</div><div id="gpsU">km/h · GPS</div><div id="gpsSt"></div></div>
+<div id="gpsOv" hidden><div id="gpsBar"><button id="gpsT">Day / Night</button><button id="gpsO">Connect OBD</button></div><button id="gpsX">Exit GPS mode</button><div id="gpsSpd">0</div><div id="gpsU">km/h · GPS</div><div id="gpsSt"></div></div>
 <section class="band dash" id="dash"><div class="wrap">
   <div class="dhead"><b>Drive</b><span id="dState">Not connected</span></div>
   <div id="dAgo" style="font-size:12px;color:var(--grey);text-align:right;margin:-2px 0 4px">No data yet</div>
@@ -1733,6 +1737,10 @@ $('#bTheme').addEventListener('click', () => { const cur = document.documentElem
     tm = setInterval(() => { if (lastFix && Date.now() - lastFix > 5000) { show(0); st.style.color = '#ff6b6b'; st.textContent = 'GPS signal lost…'; } }, 1000);
   });
   $('#gpsT').addEventListener('click', () => $('#bTheme').click());
+  // connect the OBD adapter without leaving GPS mode; GPS mode then shows the car's own speed
+  $('#gpsO').addEventListener('click', () => { if (running) { $('#bBtRefresh').click(); return; } $('#bDrive').click(); });
+  setInterval(() => { if (ov.hidden) return; const b = $('#gpsO'), live = performance.now() - OBDSPD.t < 2000;
+    b.classList.toggle('on', live); b.textContent = live ? 'OBD linked ✓' : running ? 'OBD connecting… (tap to refresh)' : 'Connect OBD'; }, 500);
   $('#gpsX').addEventListener('click', () => { ov.hidden = true; if (wid != null) navigator.geolocation.clearWatch(wid); wid = null; clearInterval(tm); });
 })();
 // opening the page with ?gps=1 (e.g. from MacroDroid at car start) goes straight into GPS mode
