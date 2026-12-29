@@ -684,12 +684,15 @@ function fitGps() {
 function fitDash() {
   const e = document.getElementById('d-speed'); if (!e || !e.offsetParent) return;
   const box = e.parentElement, cs = getComputedStyle(box), W = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-  e.style.fontSize = ''; const base = parseFloat(getComputedStyle(e).fontSize);
+  const keep = e.style.fontSize; e.style.fontSize = ''; const base = parseFloat(getComputedStyle(e).fontSize); e.style.fontSize = keep;
   const n = Math.max(2, e.textContent.length);
   fitCtx.font = "800 100px Digi, system-ui, sans-serif";
   const perPx = (fitCtx.measureText('0'.repeat(n)).width + n * 4) / 100;
-  e.style.fontSize = Math.floor(Math.min(base * 1.25, W * .94 / perPx)) + 'px';
+  const H = box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - 30;   // leave room for the label
+  const fs = Math.floor(Math.min(base * 1.25, W * .88 / perPx, H > 80 ? H / .8 : 1e4));
+  if (e.style.fontSize !== fs + 'px') e.style.fontSize = fs + 'px';
 }
+setInterval(fitDash, 1500);   // re-check after rotation, full screen, theme or layout changes
 addEventListener('resize', () => { fitGps(); fitDash(); });
 if (document.fonts) document.fonts.ready.then(() => { fitGps(); fitDash(); });
 const OBDSPD = {v: 0, t: 0}, SPD = {dash: 0, gps: 0}, SPD_BUF = 2, spBuf = v => v > 0 ? v + SPD_BUF : 0; // shown speed carries a hidden safety margin
