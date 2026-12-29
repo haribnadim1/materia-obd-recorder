@@ -142,7 +142,7 @@ footer{font-size:13px;color:var(--grey)}
 .dash .actions button.gpsbtn:not(.ghost):not(.stop){background:#ffd400;color:#111;font-size:1.3em;font-weight:800;padding:16px 26px}
 #gpsOv{position:fixed;inset:0;z-index:999;background:light-dark(#fff,#000);display:flex;flex-direction:column;align-items:center;justify-content:center;container-type:size}
 #gpsOv[hidden]{display:none}
-#gpsSpd{font-weight:800;line-height:1;letter-spacing:-.03em;font-size:min(70cqw,78cqh);font-variant-numeric:tabular-nums;background:linear-gradient(180deg,#a66dff 0%,#8450f7 32%,#4f26e8 58%,#2c5cf5 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+#gpsSpd{font-weight:800;line-height:.82;letter-spacing:0;font-size:min(46cqw,78cqh);white-space:nowrap;font-variant-numeric:tabular-nums;background:linear-gradient(180deg,#a66dff 0%,#8450f7 32%,#4f26e8 58%,#2c5cf5 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
 #gpsSpd.alert{background:linear-gradient(180deg,#ffb04d,#ff6a00);-webkit-background-clip:text;background-clip:text}
 #gpsU{font-size:min(6cqw,9cqh);color:light-dark(#4a5568,#9aa6b8)}
 #gpsT{position:absolute;top:12px;left:14px;background:light-dark(#111,#fff);color:light-dark(#fff,#111);border:0;border-radius:12px;padding:12px 20px;font-size:16px;font-weight:700}
@@ -670,6 +670,18 @@ function setBusy(b) {
 }
 const last = k => { const d = S && S.series[k]; return d && d.length ? d[d.length - 1][1] : null; };
 /* butter-smooth speed: the shown number eases toward the newest reading every animation frame */
+// GPS number fills the screen: as big as fits by width and height, never cut off at the edges
+const fitCtx = document.createElement('canvas').getContext('2d');
+function fitGps() {
+  const e = document.getElementById('gpsSpd'), ov = document.getElementById('gpsOv');
+  if (!e || ov.hidden) return;
+  const W = ov.clientWidth, H = ov.clientHeight, n = Math.max(1, e.textContent.length);
+  fitCtx.font = "800 100px Digi, system-ui, sans-serif";
+  const perPx = fitCtx.measureText('0'.repeat(n)).width / 100 || .55 * n;
+  e.style.fontSize = Math.floor(Math.min(W * .92 / perPx, H * .86)) + 'px';
+}
+addEventListener('resize', fitGps);
+if (document.fonts) document.fonts.ready.then(fitGps);
 const OBDSPD = {v: 0, t: 0}, SPD = {dash: 0, gps: 0}, SPD_BUF = 2, spBuf = v => v > 0 ? v + SPD_BUF : 0; // shown speed carries a hidden safety margin
 (function () {
   let sd = 0, sg = 0, nd = -1, ng = -1, lt = performance.now();
@@ -680,7 +692,7 @@ const OBDSPD = {v: 0, t: 0}, SPD = {dash: 0, gps: 0}, SPD_BUF = 2, spBuf = v => 
     sg += (SPD.gps - sg) * kg; if (Math.abs(SPD.gps - sg) < .05) sg = SPD.gps;
     const a = Math.round(sd), c = Math.round(sg);
     if (a !== nd) { nd = a; dEl().textContent = a; bigEl().dataset.d = String(a).length; }
-    if (c !== ng) { ng = c; const e = gEl(); e.textContent = c; e.classList.toggle('alert', c >= 100 || (c >= 59 && Math.abs(c - Math.round(c / 10) * 10) <= 1)); }
+    if (c !== ng) { const e = gEl(); const rf = String(c).length !== String(ng).length; ng = c; e.textContent = c; if (rf) fitGps(); e.classList.toggle('alert', c >= 100 || (c >= 59 && Math.abs(c - Math.round(c / 10) * 10) <= 1)); }
     requestAnimationFrame(tick);
   }
   requestAnimationFrame(tick);
@@ -1732,7 +1744,7 @@ $('#bTheme').addEventListener('click', () => { const cur = document.documentElem
   $('#bGps').addEventListener('click', () => {
     if (!navigator.geolocation) { alert('No GPS in this browser'); return; }
     ov.hidden = false; show(0); lastFix = 0; prev = null; st.style.color = ''; st.textContent = 'Waiting for GPS… (allow location)';
-    loop(); requestWake();
+    fitGps(); setTimeout(fitGps, 300); loop(); requestWake();
     wid = navigator.geolocation.watchPosition(onPos, onErr, {enableHighAccuracy: true, maximumAge: 0, timeout: 15000});
     tm = setInterval(() => { if (lastFix && Date.now() - lastFix > 5000) { show(0); st.style.color = '#ff6b6b'; st.textContent = 'GPS signal lost…'; } }, 1000);
   });
