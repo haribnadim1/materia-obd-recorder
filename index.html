@@ -142,7 +142,7 @@ footer{font-size:13px;color:var(--grey)}
 .dash .actions button.gpsbtn:not(.ghost):not(.stop){background:#ffd400;color:#111;font-size:1.3em;font-weight:800;padding:16px 26px}
 #gpsOv{position:fixed;inset:0;z-index:999;background:light-dark(#fff,#000);display:flex;flex-direction:column;align-items:center;justify-content:center;container-type:size}
 #gpsOv[hidden]{display:none}
-#gpsSpd{font-weight:800;line-height:.82;letter-spacing:0;font-size:min(46cqw,78cqh);white-space:nowrap;font-variant-numeric:tabular-nums;background:linear-gradient(180deg,#a66dff 0%,#8450f7 32%,#4f26e8 58%,#2c5cf5 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+#gpsSpd{font-weight:800;line-height:.82;letter-spacing:.04em;font-size:min(46cqw,78cqh);white-space:nowrap;font-variant-numeric:tabular-nums;background:linear-gradient(180deg,#a66dff 0%,#8450f7 32%,#4f26e8 58%,#2c5cf5 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
 #gpsSpd.alert{background:linear-gradient(180deg,#ffb04d,#ff6a00);-webkit-background-clip:text;background-clip:text}
 #gpsU{font-size:min(6cqw,9cqh);color:light-dark(#4a5568,#9aa6b8)}
 #gpsT{position:absolute;top:12px;left:14px;background:light-dark(#111,#fff);color:light-dark(#fff,#111);border:0;border-radius:12px;padding:12px 20px;font-size:16px;font-weight:700}
@@ -677,7 +677,7 @@ function fitGps() {
   if (!e || ov.hidden) return;
   const W = ov.clientWidth, H = ov.clientHeight, n = Math.max(1, e.textContent.length);
   fitCtx.font = "800 100px Digi, system-ui, sans-serif";
-  const perPx = fitCtx.measureText('0'.repeat(n)).width / 100 || .55 * n;
+  const perPx = (fitCtx.measureText('0'.repeat(n)).width + n * 4) / 100 || .6 * n;
   e.style.fontSize = Math.floor(Math.min(W * .92 / perPx, H * .86)) + 'px';
 }
 // dashboard speed: 25% bigger than the CSS size, but shrunk if needed so 3 digits always fit the card
