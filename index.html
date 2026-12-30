@@ -163,7 +163,9 @@ footer{font-size:13px;color:var(--grey)}
 #d-timeBox b{color:light-dark(#1565d8,#4aa3ff)}
 .dash .actions button.pulse{animation:pulse 1.2s ease-in-out infinite}
 @keyframes pulse{50%{transform:scale(1.06);box-shadow:0 0 0 6px rgba(42,140,255,.35)}}
-#d-prayBox b{background:light-dark(linear-gradient(180deg,#a66dff 0%,#8450f7 32%,#4f26e8 58%,#2c5cf5 100%),linear-gradient(180deg,#ffb04d,#ff6a00));-webkit-background-clip:text;background-clip:text;color:transparent}
+#d-prayBox b{background:linear-gradient(180deg,#a66dff 0%,#8450f7 32%,#4f26e8 58%,#2c5cf5 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+:root[data-theme=dark] #d-prayBox b{background:linear-gradient(180deg,#ffb04d,#ff6a00);-webkit-background-clip:text;background-clip:text}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) #d-prayBox b{background:linear-gradient(180deg,#ffb04d,#ff6a00);-webkit-background-clip:text;background-clip:text}}
 .dstat{font-size:12px;color:var(--grey);margin:8px 2px 0}
 .dash .actions button.themebtn:not(.ghost):not(.stop){background:light-dark(#111,#fff);color:light-dark(#fff,#111)}
 #d-prayBox.soon b{background:none;color:#ff4040}
