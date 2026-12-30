@@ -153,7 +153,9 @@ footer{font-size:13px;color:var(--grey)}
 #gpsSt{position:absolute;left:0;right:0;bottom:10px;text-align:center;font-size:14px;color:light-dark(#4a5568,#6b7686)}
 #gpsX{position:absolute;top:12px;right:14px;background:#ffd400;color:#111;border:0;border-radius:12px;padding:12px 20px;font-size:16px;font-weight:700}
 #d-timeBox b{color:light-dark(#1565d8,#4aa3ff)}
-#d-prayBox b{color:light-dark(#d61f1f,#ff5252)}
+#d-prayBox b{color:light-dark(#b88a00,#ffd23f)}
+#d-prayBox.soon b{color:light-dark(#d61f1f,#ff5252)}
+.dgrid .big,#d-rpmBox{cursor:default;-webkit-tap-highlight-color:transparent}
 #d-voltBox b{color:light-dark(#1f8a3a,#4cc46a)}
 #d-voltBox.warn b{color:#ff9a1f}
 #d-voltBox.bad b{color:var(--red)}
@@ -731,12 +733,18 @@ function clockTick() {
   const H = Math.floor(n.h), M = Math.floor((n.h - H) * 60);
   $('#d-time').textContent = ((H % 12) || 12) + ':' + String(M).padStart(2, '0');
   $('#d-timeL').textContent = (H >= 12 ? 'PM' : 'AM') + ' · ' + ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][n.wd] + ' ' + n.d + '/' + n.m + ' · Dubai time';
-  let list = PRAY.times(n.y, n.m, n.d, loc.lat, loc.lng), next = list.find(p => p[1] > n.h), left;
-  if (next) left = next[1] - n.h;
-  else { const t = new Date(Date.UTC(n.y, n.m - 1, n.d + 1)); next = PRAY.times(t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate(), loc.lat, loc.lng)[0]; left = next[1] + 24 - n.h; }
+  // after each azan, count down to that prayer's iqama before moving on (usual UAE gaps, roughly)
+  const IQ = {Fajr: 25, Dhuhr: 20, Asr: 20, Maghrib: 5, Isha: 20};
+  const day = k => { const t = new Date(Date.UTC(n.y, n.m - 1, n.d + k)); return PRAY.times(t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate(), loc.lat, loc.lng).map(([nm, h]) => [nm, h + 24 * k]); };
+  const all = [...day(-1), ...day(0), ...day(1)];
+  let txt, lbl, left;
+  const inIq = all.find(([nm, h]) => n.h >= h && n.h < h + (n.wd === 5 && nm === 'Dhuhr' ? 0 : IQ[nm]) / 60);
+  if (inIq) { left = inIq[1] + IQ[inIq[0]] / 60 - n.h; lbl = inIq[0] + ' iqama · azan was ' + hm(inIq[1]); }
+  else { const nx = all.find(([, h]) => h > n.h); left = nx[1] - n.h; lbl = 'to ' + (n.wd === 5 && nx[0] === 'Dhuhr' && nx[1] < 24 ? "Jumu'ah" : nx[0]) + ' · azan ' + hm(nx[1]); }
   const mins = Math.ceil(left * 60);
   $('#d-pray').textContent = Math.floor(mins / 60) + ':' + String(mins % 60).padStart(2, '0');
-  $('#d-prayL').textContent = 'to ' + next[0] + ' · azan ' + hm(next[1]);
+  $('#d-prayL').textContent = lbl;
+  $('#d-prayBox').classList.toggle('soon', mins <= 10);
 }
 setInterval(clockTick, 1000); setTimeout(clockTick, 0);
 const OBDSPD = {v: 0, t: 0}, SPD = {dash: 0, gps: 0}, SPD_BUF = 2, spBuf = v => v > 0 ? v + SPD_BUF : 0; // shown speed carries a hidden safety margin
@@ -1824,6 +1832,12 @@ $('#bGpsCopy').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(u); $('#bGpsCopy').textContent = 'Copied ✓'; } catch (e) { prompt('Copy this link:', u); }
   setTimeout(() => $('#bGpsCopy').textContent = 'Copy GPS link', 2500);
 });
+$('.dgrid .big').addEventListener('click', () => {
+  $('#bGps').click();
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+});
+$('#gpsOv').addEventListener('click', e => { if (!e.target.closest('button')) $('#gpsX').click(); });
+$('#d-rpmBox').addEventListener('click', () => $('#bFull').click());
 $('#bFull').addEventListener('click', async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else { await document.documentElement.requestFullscreen(); $('#dash').scrollIntoView(); } } catch (e) { ui.log('Full screen not allowed here', 'bad'); } });
 let installEvt = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('#bInstall').hidden = false; });
