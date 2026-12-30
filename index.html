@@ -770,7 +770,8 @@ function updateLive() {
   const ectNow = last('ect'); $('#d-ect').textContent = fmt(ectNow, 0); $('#d-ectBox').className = ectNow != null && ectNow >= 105 ? 'bad' : '';
   $('#d-dist').textContent = fmt(e.dist || 0, e.dist >= 100 ? 0 : 1); $('#d-fuel').textContent = fmt(e.fuel || 0, 2);
   $('#d-avg').textContent = e.dist > 0.2 && e.fuel > 0 ? fmt(e.dist / e.fuel, 1) : '–';
-  if (e.cur != null) { $('#d-curL').textContent = 'Now km/L (last 30 s)'; $('#d-cur').textContent = fmt(e.cur, 1); } else { $('#d-curL').textContent = 'Now L/h (standing, last 30 s)'; $('#d-cur').textContent = fmt(e.lph30 != null ? e.lph30 : e.lph, 1); }
+  $('#d-cur').textContent = e.cur != null ? fmt(e.cur, 1) : '–';
+  $('#d-curL').textContent = e.moving || e.cur == null ? 'Now km/L (last 30 s driving)' : 'Now km/L (held while stopped)';
   if (e.segs && e.segs.length) $('#segs').innerHTML = e.segs.map(g => '<li>' + (g.kml != null ? '<b>' + fmt(g.kml, 1) + '</b> km/L' : '<b>' + fmt(g.lph, 1) + '</b> L/h idle') + '</li>').join('');
   const fs = last('fuelsys'); $('#v-loop').textContent = fs == null ? '–' : isClosed(fs) ? 'Closed' : fs === 0 ? 'Off' : 'Open';
   const dur = S.meta.durationS, now = clock() - (S.t0 || clock());
@@ -1030,10 +1031,14 @@ function econStep() {
   spdAdd(spd, dt, lps);
   if (FILL.left != null) { FILL.left = Math.max(0, FILL.left - lps * dt); if (performance.now() - (FILL.saved || 0) > 5000) { FILL.saved = performance.now(); saveFill(); } }
   if (e.dist > 3 && e.fuel > 0) { const k = e.dist / e.fuel; if (k > 3 && k < 40) { FILL.kml = k; } }
-  e.win = (e.win || []).concat([[t, e.dist, e.fuel]]).filter(w => t - w[0] <= 30);
-  const w0 = e.win[0], dd = e.dist - w0[1], df = e.fuel - w0[2], span = t - w0[0];
-  e.cur = dd > 0.02 && df > 0 ? dd / df : null;
-  e.lph30 = span > 2 && df > 0 ? df / span * 3600 : e.lph;
+  // instant km/L: only the last 30 s of actual driving (5 km/h and up). Below 5 km/h it holds the last value.
+  e.moving = spd >= 5;
+  if (e.moving) {
+    e.mt = (e.mt || 0) + dt; e.md = (e.md || 0) + spd / 3600 * dt; e.mf = (e.mf || 0) + lps * dt;
+    e.win = (e.win || []).concat([[e.mt, e.md, e.mf]]).filter(w => e.mt - w[0] <= 30);
+    const w0 = e.win[0], dd = e.md - w0[1], df = e.mf - w0[2];
+    if (dd > 0.01 && df > 0) e.cur = Math.min(99, dd / df);
+  }
   if (!e.seg) e.seg = [t, e.dist, e.fuel];
   if (t - e.seg[0] >= 30) {
     const sd = e.dist - e.seg[1], sf = e.fuel - e.seg[2], st = t - e.seg[0];
