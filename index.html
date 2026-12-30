@@ -153,9 +153,13 @@ footer{font-size:13px;color:var(--grey)}
 #gpsSt{position:absolute;left:0;right:0;bottom:10px;text-align:center;font-size:14px;color:light-dark(#4a5568,#6b7686)}
 #gpsX{position:absolute;top:12px;right:14px;background:#ffd400;color:#111;border:0;border-radius:12px;padding:12px 20px;font-size:16px;font-weight:700}
 #d-timeBox b{color:light-dark(#1565d8,#4aa3ff)}
-#d-prayBox b{color:#FFED29;-webkit-text-stroke:light-dark(1px #b8a400,0)}
-#d-prayBox.soon b{color:light-dark(#d61f1f,#ff5252)}
-.dgrid .big,#d-rpmBox{cursor:default;-webkit-tap-highlight-color:transparent}
+#d-prayBox b{color:#FFED29}
+.dash .dgrid>#d-prayBox{background:#000;border-color:#000}
+.dash .dgrid>#d-prayBox span{color:#bbb}
+.dstat{font-size:12px;color:var(--grey);margin:8px 2px 0}
+.dash .actions button.themebtn{background:light-dark(#111,#fff);color:light-dark(#fff,#111)}
+#d-prayBox.soon b{color:#ff4040}
+.dgrid .big,#d-rpmBox,#d-curBox,#d-avgBox{cursor:default;-webkit-tap-highlight-color:transparent}
 #d-voltBox b{color:light-dark(#1f8a3a,#4cc46a)}
 #d-voltBox.warn b{color:#ff9a1f}
 #d-voltBox.bad b{color:var(--red)}
@@ -173,8 +177,6 @@ footer{font-size:13px;color:var(--grey)}
 <body>
 <div id="gpsOv" hidden><div id="gpsBar"><button id="gpsT">Day / Night</button><button id="gpsO">Connect OBD</button></div><button id="gpsX">Exit GPS mode</button><div id="gpsSpd">0</div><div id="gpsU">km/h · GPS</div><div id="gpsSt"></div></div>
 <section class="band dash" id="dash"><div class="wrap">
-  <div class="dhead"><b>Drive</b><span id="dState">Not connected</span></div>
-  <div id="dAgo" style="font-size:12px;color:var(--grey);text-align:right;margin:-2px 0 4px">No data yet</div>
   <div class="dgrid">
     <div class="big"><b id="d-speed">0</b><span>Speed km/h</span></div>
     <div id="d-curBox"><b id="d-cur">–</b><span id="d-curL">Now km/L (last 30 s)</span></div>
@@ -188,9 +190,9 @@ footer{font-size:13px;color:var(--grey)}
     <div id="d-prayBox"><b id="d-pray">–</b><span id="d-prayL">Next prayer</span></div>
     <div style="display:none!important"><div id="d-fuelBox"><b id="d-fuel">0.00</b></div><div id="d-loadBox"><b id="d-load">–</b></div></div>
   </div>
-  <p class="cnote" style="margin:12px 0 0">Mini averages, every 30 seconds (newest first):</p>
-  <ul class="segs" id="segs"><li>none yet</li></ul>
-  <div class="actions"><button id="bDrive">Connect &amp; drive</button><button id="bGps" class="gpsbtn">GPS mode</button><a id="bGpsTab" class="btn ghost" href="./?gps=1" target="_blank" rel="noopener">GPS mode (new tab)</a><button id="bGpsCopy" class="ghost">Copy GPS link</button><a class="btn ghost" href="https://www.apkmirror.com/apk/arlosoft/macrodroid-device-automation-2/" target="_blank" rel="noopener">Get MacroDroid APK</a><button id="bFull" class="ghost">Full screen</button><button id="bTheme" class="ghost">Night mode</button><button id="bSmooth" class="ghost">Smooth audio: On</button><button id="bInstall" class="ghost" hidden>Install app (works offline)</button><button id="bDriveStop" class="stop" hidden>Stop &amp; show report</button><button id="bTripReset" class="ghost">Reset trip</button><button id="bBtRefresh" class="ghost">Refresh Bluetooth</button></div>
+  <div class="actions"><button id="bDrive">Connect &amp; drive</button><button id="bGps" class="gpsbtn">GPS mode</button><button id="bTripReset">Reset trip</button><button id="bTheme" class="themebtn">Night mode</button><button id="bFull" class="ghost">Full screen</button><button id="bInstall" class="ghost" hidden>Install app (works offline)</button><button id="bDriveStop" class="stop" hidden>Stop &amp; show report</button></div>
+  <div class="dstat"><span id="dState">Not connected</span> · <span id="dAgo">No data yet</span></div>
+  <div style="display:none!important"><ul class="segs" id="segs"></ul><button id="bGpsCopy"></button><button id="bSmooth"></button><button id="bBtRefresh"></button></div>
   <p class="cnote">Average km/L = total distance ÷ total fuel since the last trip reset. Fuel is estimated from RPM, manifold pressure, air temperature and fuel trims (this car has no fuel-flow sensor), so expect roughly ±15%. They are only right once the MAP sensor reads properly. Keep Chrome open on this page for best results; if the link drops it reconnects by itself and the trip carries on. Scroll down for the full diagnostic test.</p>
 </div></section>
 <header class="band top"><div class="wrap">
@@ -1838,6 +1840,8 @@ $('.dgrid .big').addEventListener('click', () => {
 });
 $('#gpsOv').addEventListener('click', e => { if (!e.target.closest('button')) $('#gpsX').click(); });
 $('#d-rpmBox').addEventListener('click', () => $('#bFull').click());
+// tapping the km/L tiles connects the OBD adapter, same as the blue button
+for (const id of ['#d-curBox', '#d-avgBox']) $(id).addEventListener('click', () => { if (!running && !$('#bDrive').disabled) $('#bDrive').click(); });
 $('#bFull').addEventListener('click', async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else { await document.documentElement.requestFullscreen(); $('#dash').scrollIntoView(); } } catch (e) { ui.log('Full screen not allowed here', 'bad'); } });
 let installEvt = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('#bInstall').hidden = false; });
