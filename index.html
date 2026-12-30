@@ -106,7 +106,7 @@ footer{font-size:13px;color:var(--grey)}
 .dash .dhead span{background:light-dark(#fff,#0a0a0a);padding:4px 12px;border-radius:999px;box-shadow:0 2px 8px rgba(20,40,80,.08)}
 .dash .dgrid{border-top:0;gap:12px;margin-top:10px}
 .dash .dgrid>div{background:light-dark(#fff,#0a0a0a);border:1px solid light-dark(transparent,#1e1e1e);border-radius:18px;padding:14px 16px;box-shadow:0 6px 20px light-dark(rgba(30,60,110,.10),rgba(0,0,0,.35))}
-.dash .dgrid>.big{background:light-dark(#fff,#0a0a0a) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 120' preserveAspectRatio='none'%3E%3Cpath d='M0 70 C80 30 160 110 250 60 S360 40 400 55 V120 H0Z' fill='%2366b8ff' fill-opacity='.22'/%3E%3Cpath d='M0 90 C100 60 190 120 280 85 S370 70 400 80 V120 H0Z' fill='%23339cff' fill-opacity='.18'/%3E%3C/svg%3E") bottom/100% 28% no-repeat;display:flex;flex-direction:column;justify-content:center}
+.dash .dgrid>.big{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 120' preserveAspectRatio='none'%3E%3Cpath d='M0 50 C80 90 160 10 250 60 S360 80 400 65 V0 H0Z' fill='%2366b8ff' fill-opacity='.22'/%3E%3Cpath d='M0 30 C100 60 190 0 280 35 S370 50 400 40 V0 H0Z' fill='%23339cff' fill-opacity='.18'/%3E%3C/svg%3E") top/100% 28% no-repeat,url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 120' preserveAspectRatio='none'%3E%3Cpath d='M0 70 C80 30 160 110 250 60 S360 40 400 55 V120 H0Z' fill='%2366b8ff' fill-opacity='.22'/%3E%3Cpath d='M0 90 C100 60 190 120 280 85 S370 70 400 80 V120 H0Z' fill='%23339cff' fill-opacity='.18'/%3E%3C/svg%3E") bottom/100% 28% no-repeat;background-color:light-dark(#fff,#0a0a0a);display:flex;flex-direction:column;justify-content:center}
 .dash .dgrid .big b{background:linear-gradient(180deg,#a66dff 0%,#8450f7 32%,#4f26e8 58%,#2c5cf5 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
 .dash .dgrid .big.mile b{background:linear-gradient(180deg,#ffb04d,#ff6a00);-webkit-background-clip:text;background-clip:text;color:transparent}
 .dash .dgrid span{color:light-dark(#4a5568,#a8b3c4)}
@@ -161,6 +161,8 @@ footer{font-size:13px;color:var(--grey)}
 #gpsSt{position:absolute;left:0;right:0;bottom:10px;text-align:center;font-size:14px;color:light-dark(#4a5568,#6b7686)}
 #gpsX{position:absolute;top:12px;right:14px;background:#ffd400;color:#111;border:0;border-radius:12px;padding:12px 20px;font-size:16px;font-weight:700}
 #d-timeBox b{color:light-dark(#1565d8,#4aa3ff)}
+.dash .actions button.pulse{animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{transform:scale(1.06);box-shadow:0 0 0 6px rgba(42,140,255,.35)}}
 #d-prayBox b{color:#FFED29}
 .dash .dgrid>#d-prayBox{background:#000;border-color:#000}
 .dash .dgrid>#d-prayBox span{color:#bbb}
@@ -406,9 +408,18 @@ const BLE_PROFILES = [
   {svc: 0xffe0, rx: 0xffe1, tx: 0xffe1, name: 'FFE0'},
   {svc: 'e7810a71-73ae-499d-8c15-faa9aef0c3f2', rx: 'bef8d6c9-9c21-4c9e-b632-bd58c1009f9f', tx: 'bef8d6c9-9c21-4c9e-b632-bd58c1009f9f', name: 'E781'},
 ];
+let AUTO_DEV = null, SHOW_ALL = false;
 class BleTransport {
   async connect(log) {
-    const dev = await navigator.bluetooth.requestDevice({acceptAllDevices: true, optionalServices: BLE_PROFILES.map(p => p.svc)});
+    let dev = AUTO_DEV; AUTO_DEV = null;
+    if (!dev) {
+      const opt = BLE_PROFILES.map(p => p.svc), saved = localStorage.getItem('obdDevName');
+      // the list shows only OBD adapters (yours by name); after a cancel the next tap shows every device
+      const filters = [...(saved ? [{name: saved}] : []), ...['IOS-Vlink', 'Vlink', 'vLink', 'V-LINK', 'Vgate', 'OBD', 'iCar'].map(n => ({namePrefix: n})), ...opt.map(u => ({services: [u]}))];
+      try { dev = await navigator.bluetooth.requestDevice(SHOW_ALL ? {acceptAllDevices: true, optionalServices: opt} : {filters, optionalServices: opt}); SHOW_ALL = false; }
+      catch (e) { if (e && e.name === 'NotFoundError') SHOW_ALL = true; throw e; }
+    }
+    try { if (dev.name) localStorage.setItem('obdDevName', dev.name); } catch (e) {}
     this.dev = dev; this.name = dev.name || 'BLE adapter';
     dev.addEventListener('gattserverdisconnected', () => this.onDisconnect && this.onDisconnect());
     log('Connecting to ' + this.name + '…');
@@ -681,7 +692,7 @@ const ui = {
 function setBusy(b) {
   $('#bConnect').disabled = b || !btOK; $('#bDemo').disabled = b; $('#bReset').disabled = b; $('#fImport').disabled = b;
   $('#bStop').hidden = !b || (S && S.kind === 'drive');
-  $('#bDrive').disabled = b || !btOK; $('#bDriveStop').hidden = !(b && S && S.kind === 'drive');
+  $('#bDrive').disabled = b || !btOK; if (b) $('#bDrive').classList.remove('pulse'); $('#bDriveStop').hidden = !(b && S && S.kind === 'drive');
 }
 const last = k => { const d = S && S.series[k]; return d && d.length ? d[d.length - 1][1] : null; };
 /* butter-smooth speed: the shown number eases toward the newest reading every animation frame */
@@ -1837,6 +1848,24 @@ $('#bTheme').addEventListener('click', () => { const cur = document.documentElem
 })();
 // opening the page with ?gps=1 (e.g. from MacroDroid at car start) goes straight into GPS mode
 if (/[?&]gps=1\b/.test(location.search)) $('#bGps').click();
+// auto-connect to the adapter used last time (no device list), retrying for up to 2 minutes.
+// Needs Chrome to remember the device (navigator.bluetooth.getDevices); otherwise the button works as before.
+(async function autoConnect() {
+  if (!navigator.bluetooth || !navigator.bluetooth.getDevices) return;
+  let devs = []; try { devs = await navigator.bluetooth.getDevices(); } catch (e) { return; }
+  const want = localStorage.getItem('obdDevName') || 'IOS-Vlink';
+  const d = devs.find(x => x.name === want) || devs.find(x => /vlink|vgate|obd|icar/i.test(x.name || ''));
+  if (!d) return;
+  const t0 = Date.now();
+  while (Date.now() - t0 < 120000) {
+    if (running) return;
+    AUTO_DEV = d; $('#dState').textContent = 'Auto-connecting to ' + d.name + '…';
+    const st = Date.now(); await runSession('drive'); AUTO_DEV = null;
+    if (Date.now() - st > 60000 || stopFlag) return;      // it was connected and running, so don't loop
+    await sleep(5000);
+  }
+  if (!running) { $('#dState').textContent = 'Adapter not found after 2 min: tap Connect & drive'; $('#bDrive').classList.add('pulse'); }
+})();
 $('#bGpsCopy').addEventListener('click', async () => {
   const u = new URL('./?gps=1', location.href).href;
   try { await navigator.clipboard.writeText(u); $('#bGpsCopy').textContent = 'Copied ✓'; } catch (e) { prompt('Copy this link:', u); }
