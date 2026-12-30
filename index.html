@@ -163,12 +163,10 @@ footer{font-size:13px;color:var(--grey)}
 #d-timeBox b{color:light-dark(#1565d8,#4aa3ff)}
 .dash .actions button.pulse{animation:pulse 1.2s ease-in-out infinite}
 @keyframes pulse{50%{transform:scale(1.06);box-shadow:0 0 0 6px rgba(42,140,255,.35)}}
-#d-prayBox b{color:#FFED29}
-.dash .dgrid>#d-prayBox{background:#000;border-color:#000}
-.dash .dgrid>#d-prayBox span{color:#bbb}
+#d-prayBox b{background:light-dark(linear-gradient(180deg,#a66dff 0%,#8450f7 32%,#4f26e8 58%,#2c5cf5 100%),linear-gradient(180deg,#ffb04d,#ff6a00));-webkit-background-clip:text;background-clip:text;color:transparent}
 .dstat{font-size:12px;color:var(--grey);margin:8px 2px 0}
 .dash .actions button.themebtn:not(.ghost):not(.stop){background:light-dark(#111,#fff);color:light-dark(#fff,#111)}
-#d-prayBox.soon b{color:#ff4040}
+#d-prayBox.soon b{background:none;color:#ff4040}
 .dgrid .big,#d-rpmBox,#d-curBox,#d-avgBox{cursor:default;-webkit-tap-highlight-color:transparent}
 #d-voltBox b{color:light-dark(#1f8a3a,#4cc46a)}
 #d-voltBox.warn b{color:#ff9a1f}
